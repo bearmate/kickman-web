@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "kicker",
+    "kicker-scraper",
+    "kicker-server",
+]
