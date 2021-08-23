@@ -36,7 +36,9 @@ impl Server {
                 ]
             });
 
-        Self::table(&headers, content)
+        let table = Self::table(&headers, content);
+        let matchday_selection = self.matchday_selection("", None);
+        matchday_selection + &table
     }
 
     pub fn matchday(&self, matchday: usize) -> Option<String> {
@@ -53,18 +55,25 @@ impl Server {
             .map(|(place, (manager, points))| {
                 vec![
                     (place + 1).to_string(),
-                    format!("<a href=\"/{}\">{}</a>", manager.replace(" ", "_"), manager),
+                    format!(
+                        "<a href=\"/{}/{}\">{}</a>",
+                        manager.replace(" ", "_"),
+                        matchday,
+                        manager
+                    ),
                     points.to_string(),
                 ]
             });
 
-        Some(Self::table(&headers, content))
+        let table = Self::table(&headers, content);
+        let matchday_selection = self.matchday_selection("", Some(matchday));
+        Some(matchday_selection + &table)
     }
 
     pub fn manager(&self, manager: &str) -> Option<String> {
         let data = self.data();
-        let manager = data.managers.get(&manager.replace("_", " "))?;
-        let stats = ManagerStatistics::load(manager, &data.matches);
+        let manager_data = data.managers.get(&manager.replace("_", " "))?;
+        let stats = ManagerStatistics::load(manager_data, &data.matches);
 
         let headers = vec![
             "Spieler", "Position", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
@@ -105,14 +114,19 @@ impl Server {
                 ]
             });
 
-        Some(Self::table(&headers, content))
+        let caption = format!("<h1>{}</h1>", &manager.replace("_", " "));
+        let table = Self::table(&headers, content);
+        let matchday_selection = self.matchday_selection(manager, None);
+        let back_link = "<a href=\"..\">Zurück</a>";
+
+        Some(caption + &matchday_selection + &table + back_link)
     }
 
     pub fn manager_matchday(&self, manager: &str, matchday: usize) -> Option<String> {
         let data = self.data();
-        let manager = data.managers.get(&manager.replace("_", " "))?;
+        let manager_data = data.managers.get(&manager.replace("_", " "))?;
         let match_data = data.matches.get(&matchday)?;
-        let stats = ManagerMatchdayStatistics::load(manager, match_data, matchday);
+        let stats = ManagerMatchdayStatistics::load(manager_data, match_data, matchday);
 
         let headers = vec![
             "Spieler", "Position", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
@@ -153,7 +167,12 @@ impl Server {
                 ]
             });
 
-        Some(Self::table(&headers, content))
+        let caption = format!("<h1>{}</h1>", &manager.replace("_", " "));
+        let table = Self::table(&headers, content);
+        let matchday_selection = self.matchday_selection(manager, Some(matchday));
+        let back_link = format!("<a href=\"../{}\">Zurück</a>", matchday);
+
+        Some(caption + &matchday_selection + &table + &back_link)
     }
 
     fn data(&self) -> &YearData {
@@ -163,20 +182,48 @@ impl Server {
             .expect("Could not find data for current year")
     }
 
-    fn table<I: Iterator<Item = Vec<String>>>(header: &[&str], iter: I) -> String {
-        let mut table = Some(build_html::Table::new());
-        table = Some(table.take().unwrap().add_header_row(header));
-        table = Some(
-            table
-                .take()
-                .unwrap()
-                .with_attributes([("cellspacing", "10")]),
+    fn matchday_selection(&self, path: &str, selected: Option<usize>) -> String {
+        let matchdays = get_matchdays(self.data());
+        let current_matchday = matchdays.len();
+
+        let mut s = "<select onchange=\"location.pathname = this.value;\">".to_string();
+
+        s += &format!(
+            "<option value=\"{}\" {}>Saison ({}. Spieltag)</option>",
+            selected
+                .as_ref()
+                .map(|_| path)
+                .unwrap_or("location.pathname"),
+            selected.as_ref().map_or("selected", |_| ""),
+            current_matchday
         );
 
-        for s in iter {
-            table = Some(table.take().unwrap().add_body_row(s));
+        for matchday in get_matchdays(self.data()) {
+            s += &format!(
+                "<option value=\"{0}/{1}\" {2}>Spieltag {1}</option>",
+                path,
+                matchday,
+                if matches!(selected.as_ref(), Some(day) if matchday == *day) {
+                    "selected"
+                } else {
+                    ""
+                }
+            );
         }
 
-        table.take().unwrap().to_html_string()
+        s += "</select>";
+        s
+    }
+
+    fn table<I: Iterator<Item = Vec<String>>>(header: &[&str], iter: I) -> String {
+        let mut table = build_html::Table::new();
+        table = table.add_header_row(header);
+        table = table.with_attributes([("cellspacing", "10")]);
+
+        for s in iter {
+            table = table.add_body_row(s);
+        }
+
+        table.to_html_string()
     }
 }

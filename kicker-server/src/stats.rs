@@ -293,3 +293,7 @@ impl Statistics {
         Statistics { stats: map }
     }
 }
+
+pub fn get_matchdays(data: &YearData) -> Vec<usize> {
+    data.matches.iter().map(|(matchday, _)| *matchday).collect()
+}
