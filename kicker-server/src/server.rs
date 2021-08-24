@@ -1,25 +1,76 @@
-use build_html::Html;
+use build_html::Html as _;
 use kicker::manager::Year;
 use kicker::PlayerPosition;
+use once_cell::sync::OnceCell;
+use rocket::response::content::Html;
+use rocket::Route;
 
+use crate::auth;
 use crate::stats::*;
 use crate::storage::{Data, YearData};
 
+static SERVER: OnceCell<Server> = OnceCell::new();
+
+pub fn initialize() {
+    let server = Server::initialize().expect("Failed to initialize server");
+    SERVER.set(server).unwrap();
+}
+
+#[get("/", rank = 1)]
+fn get_index(_access: auth::Access) -> Html<String> {
+    Html(SERVER.get().expect("Server is not initialized").index())
+}
+
+#[get("/<matchday>", rank = 3)]
+fn get_matchday(matchday: usize, _access: auth::Access) -> Option<Html<String>> {
+    SERVER
+        .get()
+        .expect("Server is not initialized")
+        .matchday(matchday)
+        .map(|s| Html(s))
+}
+
+#[get("/<manager>", rank = 4)]
+fn get_manager(manager: &str, _access: auth::Access) -> Option<Html<String>> {
+    SERVER
+        .get()
+        .expect("Server is not initialized")
+        .manager(manager)
+        .map(|s| Html(s))
+}
+
+#[get("/<manager>/<matchday>", rank = 3)]
+fn get_manager_matchday(
+    manager: &str,
+    matchday: usize,
+    _access: auth::Access,
+) -> Option<Html<String>> {
+    SERVER
+        .get()
+        .expect("Server is not initialized")
+        .manager_matchday(manager, matchday)
+        .map(|s| Html(s))
+}
+
+pub fn routes() -> Vec<Route> {
+    routes![get_index, get_matchday, get_manager, get_manager_matchday]
+}
+
 #[derive(Debug)]
-pub struct Server {
+struct Server {
     data: Data,
     year: Year,
 }
 
 impl Server {
-    pub fn initialize() -> Result<Server, Box<dyn std::error::Error>> {
+    fn initialize() -> Result<Server, Box<dyn std::error::Error>> {
         let data = Data::load()?;
         let year = Year::from_str("2021-22").unwrap();
 
         Ok(Server { data, year })
     }
 
-    pub fn index(&self) -> String {
+    fn index(&self) -> String {
         let stats = Statistics::load(self.data());
 
         let headers = vec!["Platz", "Manager", "Punkte"];
@@ -41,7 +92,7 @@ impl Server {
         matchday_selection + &table
     }
 
-    pub fn matchday(&self, matchday: usize) -> Option<String> {
+    fn matchday(&self, matchday: usize) -> Option<String> {
         let data = self.data();
         let match_data = data.matches.get(&matchday)?;
         let stats = MatchdayStatistics::load(&data.managers, match_data, matchday);
@@ -70,7 +121,7 @@ impl Server {
         Some(matchday_selection + &table)
     }
 
-    pub fn manager(&self, manager: &str) -> Option<String> {
+    fn manager(&self, manager: &str) -> Option<String> {
         let data = self.data();
         let manager_data = data.managers.get(&manager.replace("_", " "))?;
         let stats = ManagerStatistics::load(manager_data, &data.matches);
@@ -122,7 +173,7 @@ impl Server {
         Some(caption + &matchday_selection + &table + back_link)
     }
 
-    pub fn manager_matchday(&self, manager: &str, matchday: usize) -> Option<String> {
+    fn manager_matchday(&self, manager: &str, matchday: usize) -> Option<String> {
         let data = self.data();
         let manager_data = data.managers.get(&manager.replace("_", " "))?;
         let match_data = data.matches.get(&matchday)?;
