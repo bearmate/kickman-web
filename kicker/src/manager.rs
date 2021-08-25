@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read, Write};
+
+use serde::{Deserialize, Serialize};
 
 use crate::Player;
 
@@ -80,6 +80,7 @@ impl Team {
         serde_json::to_writer_pretty(writer, self)?;
         Ok(())
     }
+
     pub fn deserialize<R: Read>(reader: R) -> std::io::Result<Self> {
         let team = serde_json::from_reader(reader)?;
         Ok(team)

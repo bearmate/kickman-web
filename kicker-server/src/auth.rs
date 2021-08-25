@@ -1,11 +1,9 @@
-use rocket::{
-    form::Form,
-    http::{Cookie, CookieJar},
-    outcome::IntoOutcome,
-    request::{FlashMessage, FromRequest},
-    response::{Flash, Redirect},
-    Route,
-};
+use rocket::form::Form;
+use rocket::http::{Cookie, CookieJar};
+use rocket::outcome::IntoOutcome;
+use rocket::request::{FlashMessage, FromRequest};
+use rocket::response::{Flash, Redirect};
+use rocket::Route;
 use rocket_dyn_templates::Template;
 
 const USERNAME: &'static str = "[REDACTED]";

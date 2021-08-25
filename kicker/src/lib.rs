@@ -19,6 +19,7 @@ impl Player {
             first_name: Some(first_name.as_ref().to_string()),
         }
     }
+
     pub fn new_with_single_name<S: AsRef<str>>(name: S) -> Player {
         Player {
             last_name: name.as_ref().to_string(),
@@ -34,9 +35,11 @@ impl Player {
         }
         name
     }
+
     pub fn last_name(&self) -> &str {
         &self.last_name
     }
+
     pub fn first_name(&self) -> Option<&str> {
         self.first_name.as_deref()
     }
@@ -57,6 +60,7 @@ impl PlayerGrade {
     pub fn zero() -> PlayerGrade {
         Self::from_points(0).unwrap()
     }
+
     pub fn is_zero(&self) -> bool {
         self.points == 0
     }
@@ -68,6 +72,7 @@ impl PlayerGrade {
             Some(PlayerGrade { points })
         }
     }
+
     pub fn from_grade(grade: f32) -> Option<PlayerGrade> {
         if grade < 1.0 || grade > 6.0 {
             return None;
@@ -97,6 +102,7 @@ impl PlayerGrade {
             Some(6.0 - (0.5 * (self.points - 1) as f32))
         }
     }
+
     pub fn points(&self) -> usize {
         self.points
     }
@@ -130,6 +136,7 @@ impl PlayerPosition {
             Self::Forward => "Forward",
         }
     }
+
     pub fn from_str<S: AsRef<str>>(s: S) -> Option<PlayerPosition> {
         match s.as_ref() {
             "Goalkeeper" => Some(Self::Goalkeeper),
@@ -156,9 +163,11 @@ impl PlayerGoals {
     pub fn new(goals: usize) -> PlayerGoals {
         PlayerGoals { goals }
     }
+
     pub fn zero() -> PlayerGoals {
         Self::new(0)
     }
+
     pub fn goals(&self) -> usize {
         self.goals
     }
@@ -189,9 +198,11 @@ impl PlayerCards {
             Some(PlayerCards { card: cards == 1 })
         }
     }
+
     pub fn no() -> PlayerCards {
         PlayerCards::new(0).unwrap()
     }
+
     pub fn yes() -> PlayerCards {
         PlayerCards::new(1).unwrap()
     }
@@ -199,6 +210,7 @@ impl PlayerCards {
     pub fn card(&self) -> bool {
         self.card
     }
+
     pub fn cards(&self) -> usize {
         if self.card {
             1
@@ -257,6 +269,7 @@ impl MatchdayAssessment {
         let prev = self.assessments.insert(player, assessment);
         assert!(prev.is_none(), "Player assessment inserted twice");
     }
+
     pub fn insert_player(&mut self, player: Player, position: PlayerPosition, grade: PlayerGrade) {
         let assessment = PlayerAssessment {
             position,
@@ -267,18 +280,21 @@ impl MatchdayAssessment {
         };
         self.insert_assessment(player, assessment)
     }
+
     pub fn insert_goals(&mut self, player: &Player, goals: PlayerGoals) -> bool {
         self.assessments
             .get_mut(player)
             .map(|assessment| assessment.goals = goals)
             .is_some()
     }
+
     pub fn insert_yr_cards(&mut self, player: &Player, cards: PlayerCards) -> bool {
         self.assessments
             .get_mut(player)
             .map(|assessment| assessment.yr_cards = cards)
             .is_some()
     }
+
     pub fn insert_red_cards(&mut self, player: &Player, cards: PlayerCards) -> bool {
         self.assessments
             .get_mut(player)
@@ -289,6 +305,7 @@ impl MatchdayAssessment {
     pub fn iter(&self) -> impl Iterator<Item = (&Player, &PlayerAssessment)> {
         self.assessments.iter()
     }
+
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Player, &mut PlayerAssessment)> {
         self.assessments.iter_mut()
     }
@@ -296,6 +313,7 @@ impl MatchdayAssessment {
     pub fn get(&self, player: &Player) -> Option<&PlayerAssessment> {
         self.assessments.get(player)
     }
+
     pub fn get_mut(&mut self, player: &Player) -> Option<&mut PlayerAssessment> {
         self.assessments.get_mut(player)
     }
@@ -308,6 +326,7 @@ impl MatchdayAssessment {
         let writer = csv::Writer::from_writer(writer);
         self._serialize(writer)
     }
+
     fn _serialize<W: Write>(
         &self,
         mut writer: csv::Writer<W>,
@@ -335,6 +354,7 @@ impl MatchdayAssessment {
         let reader = csv::Reader::from_reader(reader);
         Self::_deserialize(reader)
     }
+
     fn _deserialize<R: Read>(
         mut reader: csv::Reader<R>,
     ) -> Result<MatchdayAssessment, Box<dyn std::error::Error>> {

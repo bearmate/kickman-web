@@ -1,12 +1,8 @@
-use kicker::{
-    manager::{Season, Team, Year},
-    MatchdayAssessment,
-};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use kicker::manager::{Season, Team, Year};
+use kicker::MatchdayAssessment;
 
 #[derive(Debug)]
 pub struct Data {

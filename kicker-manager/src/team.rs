@@ -1,7 +1,6 @@
 #![allow(unused)]
 
 use iced::{button, Button, Color, HorizontalAlignment, Length, Row, Scrollable, Text};
-
 use kicker::manager::Team;
 use kicker::{Player, PlayerPosition};
 

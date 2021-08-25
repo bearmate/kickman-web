@@ -1,11 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::storage::*;
+use kicker::manager::{Season, Team};
+use kicker::{Player, PlayerAssessment, PlayerGrade, PlayerPosition};
 
-use kicker::{
-    manager::{Season, Team},
-    Player, PlayerAssessment, PlayerGrade, PlayerPosition,
-};
+use crate::storage::*;
 
 pub struct PlayerStatistics {
     pub grade: PlayerGrade,

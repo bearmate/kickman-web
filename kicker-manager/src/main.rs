@@ -26,9 +26,9 @@ struct PlayerPane {
 pub enum AppMessage {}
 
 impl Application for App {
-    type Message = AppMessage;
     type Executor = iced::executor::Default;
     type Flags = ();
+    type Message = AppMessage;
 
     fn new(_flags: Self::Flags) -> (Self, Command<Self::Message>) {
         let team_pane = TeamPane {
@@ -47,12 +47,15 @@ impl Application for App {
             Command::none(),
         )
     }
+
     fn title(&self) -> String {
         "Kicker Manager".to_string()
     }
+
     fn update(&mut self, _message: Self::Message, _clip: &mut Clipboard) -> Command<Self::Message> {
         Command::none()
     }
+
     fn view(&mut self) -> Element<Self::Message> {
         let mut team_pane = Scrollable::new(&mut self.team_pane.state).width(Length::Fill);
 
