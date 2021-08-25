@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+pub mod club;
 pub mod manager;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone)]
@@ -263,6 +264,10 @@ impl MatchdayAssessment {
         MatchdayAssessment {
             assessments: BTreeMap::new(),
         }
+    }
+
+    pub fn len(&self) -> usize {
+        self.assessments.len()
     }
 
     pub fn insert_assessment(&mut self, player: Player, assessment: PlayerAssessment) {
