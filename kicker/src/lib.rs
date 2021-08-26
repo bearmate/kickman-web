@@ -235,7 +235,7 @@ impl Into<usize> for PlayerCards {
 
 #[derive(Clone, Debug)]
 pub struct PlayerAssessment {
-    pub position: PlayerPosition,
+    pub position: Option<PlayerPosition>,
     pub grade: PlayerGrade,
     pub goals: PlayerGoals,
     pub yr_cards: PlayerCards,
@@ -243,9 +243,19 @@ pub struct PlayerAssessment {
 }
 
 impl PlayerAssessment {
-    pub fn empty(position: PlayerPosition) -> PlayerAssessment {
+    pub fn empty_with_position(position: PlayerPosition) -> PlayerAssessment {
         PlayerAssessment {
-            position,
+            position: Some(position),
+            grade: PlayerGrade::zero(),
+            goals: PlayerGoals::zero(),
+            yr_cards: PlayerCards::no(),
+            red_cards: PlayerCards::no(),
+        }
+    }
+
+    pub fn empty() -> PlayerAssessment {
+        PlayerAssessment {
+            position: None,
             grade: PlayerGrade::zero(),
             goals: PlayerGoals::zero(),
             yr_cards: PlayerCards::no(),
@@ -277,7 +287,7 @@ impl MatchdayAssessment {
 
     pub fn insert_player(&mut self, player: Player, position: PlayerPosition, grade: PlayerGrade) {
         let assessment = PlayerAssessment {
-            position,
+            position: Some(position),
             grade,
             goals: PlayerGoals::zero(),
             yr_cards: PlayerCards::no(),
@@ -286,25 +296,28 @@ impl MatchdayAssessment {
         self.insert_assessment(player, assessment)
     }
 
-    pub fn insert_goals(&mut self, player: &Player, goals: PlayerGoals) -> bool {
-        self.assessments
-            .get_mut(player)
-            .map(|assessment| assessment.goals = goals)
-            .is_some()
+    pub fn insert_goals(&mut self, player: Player, goals: PlayerGoals) {
+        let assessment = self
+            .assessments
+            .entry(player)
+            .or_insert(PlayerAssessment::empty());
+        assessment.goals = goals;
     }
 
-    pub fn insert_yr_cards(&mut self, player: &Player, cards: PlayerCards) -> bool {
-        self.assessments
-            .get_mut(player)
-            .map(|assessment| assessment.yr_cards = cards)
-            .is_some()
+    pub fn insert_yr_cards(&mut self, player: Player, cards: PlayerCards) {
+        let assessment = self
+            .assessments
+            .entry(player)
+            .or_insert(PlayerAssessment::empty());
+        assessment.yr_cards = cards;
     }
 
-    pub fn insert_red_cards(&mut self, player: &Player, cards: PlayerCards) -> bool {
-        self.assessments
-            .get_mut(player)
-            .map(|assessment| assessment.red_cards = cards)
-            .is_some()
+    pub fn insert_red_cards(&mut self, player: Player, cards: PlayerCards) {
+        let assessment = self
+            .assessments
+            .entry(player)
+            .or_insert(PlayerAssessment::empty());
+        assessment.red_cards = cards;
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Player, &PlayerAssessment)> {
@@ -340,7 +353,10 @@ impl MatchdayAssessment {
             let entry = CsvEntry {
                 last_name: player.last_name().to_string(),
                 first_name: player.first_name().map(|s| s.to_string()),
-                positon: assessment.position.to_str().to_string(),
+                positon: assessment
+                    .position
+                    .as_ref()
+                    .map(|pos| pos.to_str().to_string()),
                 points: assessment.grade.points(),
                 goals: assessment.goals.goals(),
                 yellow_red_cards: assessment.yr_cards.cards(),
@@ -383,8 +399,9 @@ impl MatchdayAssessment {
                 Player::new_with_single_name(last_name)
             };
             let assessment = PlayerAssessment {
-                position: PlayerPosition::from_str(positon)
-                    .expect("Failed to parse csv (position)"),
+                position: positon.map(|pos| {
+                    PlayerPosition::from_str(pos).expect("Failed to parse csv (position)")
+                }),
                 grade: PlayerGrade::from_points(points).expect("Failed to parse csv (grade)"),
                 goals: PlayerGoals::new(goals),
                 yr_cards: PlayerCards::new(yellow_red_cards)
@@ -403,7 +420,7 @@ impl MatchdayAssessment {
 struct CsvEntry {
     last_name: String,
     first_name: Option<String>,
-    positon: String,
+    positon: Option<String>,
     points: usize,
     goals: usize,
     yellow_red_cards: usize,

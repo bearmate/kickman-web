@@ -175,7 +175,7 @@ impl ManagerMatchdayStatistics {
             .assessment
             .get(player)
             .cloned()
-            .unwrap_or(PlayerAssessment::empty(position.clone()));
+            .unwrap_or(PlayerAssessment::empty_with_position(position.clone()));
         let stats = PlayerStatistics::new(&assessment, position.clone(), gets_points);
         let has_played = stats.grade.points() != 0;
 
