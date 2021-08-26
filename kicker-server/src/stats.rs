@@ -226,7 +226,7 @@ impl ManagerStatistics {
         let stats = stats
             .into_iter()
             .map(|(player, stats)| {
-                let cnt = stats.len();
+                let mut cnt = 0;
                 let mut grade_points = 0;
                 let mut goals = 0;
                 let mut yr_cards = 0;
@@ -241,9 +241,17 @@ impl ManagerStatistics {
                     red_cards += s.red_cards;
                     potential_points += s.potential_points;
                     actual_points += s.actual_points;
+
+                    if s.grade.points() != 0 {
+                        cnt += 1;
+                    }
                 }
 
-                grade_points /= cnt;
+                if cnt != 0 {
+                    grade_points /= cnt;
+                } else {
+                    grade_points = 0;
+                }
 
                 let stat = PlayerStatistics {
                     grade: PlayerGrade::from_points(grade_points)
