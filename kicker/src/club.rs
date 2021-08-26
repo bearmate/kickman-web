@@ -11,7 +11,7 @@ pub struct Bundesliga {
     pub clubs: BTreeMap<ClubName, Club>,
 }
 
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ClubName(String);
 
 impl ClubName {
