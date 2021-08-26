@@ -7,9 +7,13 @@ use crate::storage::*;
 
 pub struct PlayerStatistics {
     pub grade: PlayerGrade,
-    pub goals: usize,
-    pub yr_cards: usize,
-    pub red_cards: usize,
+    pub matches: usize,
+    pub potential_goals: usize,
+    pub actual_goals: usize,
+    pub potential_yr_cards: usize,
+    pub actual_yr_cards: usize,
+    pub potential_red_cards: usize,
+    pub actual_red_cards: usize,
     pub potential_points: isize,
     pub actual_points: isize,
 }
@@ -21,32 +25,32 @@ impl PlayerStatistics {
         gets_points: bool,
     ) -> PlayerStatistics {
         let grade = assessment.grade.clone();
-        let goals = assessment.goals.goals();
-        let yr_cards = assessment.yr_cards.cards();
-        let red_cards = assessment.red_cards.cards();
+        let matches = if grade.is_zero() { 0 } else { 1 };
+        let pot_goals = assessment.goals.goals();
+        let act_goals = if grade.is_zero() { 0 } else { pot_goals };
+        let pot_yr_cards = assessment.yr_cards.cards();
+        let act_yr_cards = if grade.is_zero() { 0 } else { pot_yr_cards };
+        let pot_red_cards = assessment.red_cards.cards();
+        let act_red_cards = if grade.is_zero() { 0 } else { pot_red_cards };
 
-        let potential_points = if grade.points() != 0 {
-            let mut points = grade.points() as isize;
-            points += (goals * Self::goal_points(position)) as isize;
-            if assessment.yr_cards.card() {
-                points -= 3;
-            } else if assessment.red_cards.card() {
-                points -= 6;
-            }
-            points
-        } else {
-            0
-        };
+        let pot_points = (grade.points() as isize)
+            + (act_yr_cards as isize * -3)
+            + (act_red_cards as isize * -6)
+            + ((act_goals * Self::goal_points(position)) as isize);
 
-        let actual_points = if gets_points { potential_points } else { 0 };
+        let act_points = if gets_points { pot_points } else { 0 };
 
         PlayerStatistics {
             grade,
-            goals,
-            yr_cards,
-            red_cards,
-            potential_points,
-            actual_points,
+            matches,
+            potential_goals: pot_goals,
+            actual_goals: act_goals,
+            potential_yr_cards: pot_yr_cards,
+            actual_yr_cards: act_yr_cards,
+            potential_red_cards: pot_red_cards,
+            actual_red_cards: act_red_cards,
+            potential_points: pot_points,
+            actual_points: act_points,
         }
     }
 
@@ -226,39 +230,47 @@ impl ManagerStatistics {
         let stats = stats
             .into_iter()
             .map(|(player, stats)| {
-                let mut cnt = 0;
                 let mut grade_points = 0;
-                let mut goals = 0;
-                let mut yr_cards = 0;
-                let mut red_cards = 0;
+                let mut matches = 0;
+                let mut potential_goals = 0;
+                let mut actual_goals = 0;
+                let mut potential_yr_cards = 0;
+                let mut actual_yr_cards = 0;
+                let mut potential_red_cards = 0;
+                let mut actual_red_cards = 0;
                 let mut potential_points = 0;
                 let mut actual_points = 0;
 
                 for s in stats {
                     grade_points += s.grade.points();
-                    goals += s.goals;
-                    yr_cards += s.yr_cards;
-                    red_cards += s.red_cards;
+                    matches += s.matches;
+                    potential_goals += s.potential_goals;
+                    actual_goals += s.actual_goals;
+                    potential_yr_cards += s.potential_yr_cards;
+                    actual_yr_cards += s.actual_yr_cards;
+                    potential_red_cards += s.potential_red_cards;
+                    actual_red_cards += s.actual_red_cards;
                     potential_points += s.potential_points;
                     actual_points += s.actual_points;
-
-                    if s.grade.points() != 0 {
-                        cnt += 1;
-                    }
                 }
 
-                if cnt != 0 {
-                    grade_points /= cnt;
+                grade_points = if matches == 0 {
+                    0
                 } else {
-                    grade_points = 0;
-                }
+                    ((grade_points as f32) / (matches as f32)).round() as usize
+                };
+                let grade = PlayerGrade::from_points(grade_points)
+                    .expect("Error while computing mean player grade");
 
                 let stat = PlayerStatistics {
-                    grade: PlayerGrade::from_points(grade_points)
-                        .expect("Error while computing mean player grade"),
-                    goals,
-                    yr_cards,
-                    red_cards,
+                    grade,
+                    matches,
+                    potential_goals,
+                    actual_goals,
+                    potential_yr_cards,
+                    actual_yr_cards,
+                    potential_red_cards,
+                    actual_red_cards,
                     potential_points,
                     actual_points,
                 };

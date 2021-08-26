@@ -127,7 +127,7 @@ impl Server {
         let stats = ManagerStatistics::load(manager_data, &data.matches);
 
         let headers = vec![
-            "Spieler", "Position", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
+            "Spieler", "Position", "Note", "Spiele", "Tore", "Gelb-Rot", "Rot", "Punkte",
         ];
 
         let mut content: Vec<_> = stats.stats.into_iter().collect();
@@ -149,19 +149,27 @@ impl Server {
                 if *substitute {
                     position = format!("[{}]", position);
                 }
+                let grade = stat.grade.to_string();
+                let matches = stat.matches.to_string();
+                let mut goals = stat.actual_goals.to_string();
+                if stat.actual_goals != stat.potential_goals {
+                    goals += &format!(" ({})", stat.potential_goals);
+                }
+                let mut yr_cards = stat.actual_yr_cards.to_string();
+                if stat.actual_yr_cards != stat.potential_yr_cards {
+                    yr_cards += &format!(" ({})", stat.potential_yr_cards);
+                }
+                let mut red_cards = stat.actual_red_cards.to_string();
+                if stat.actual_red_cards != stat.potential_red_cards {
+                    red_cards += &format!(" ({})", stat.potential_red_cards);
+                }
                 let mut points = stat.actual_points.to_string();
                 if stat.actual_points != stat.potential_points {
                     points += &format!(" ({})", stat.potential_points);
                 }
 
                 vec![
-                    player,
-                    position,
-                    stat.grade.to_string(),
-                    stat.goals.to_string(),
-                    stat.yr_cards.to_string(),
-                    stat.red_cards.to_string(),
-                    points,
+                    player, position, grade, matches, goals, yr_cards, red_cards, points,
                 ]
             });
 
@@ -211,9 +219,9 @@ impl Server {
                     player,
                     position,
                     stat.grade.to_string(),
-                    stat.goals.to_string(),
-                    stat.yr_cards.to_string(),
-                    stat.red_cards.to_string(),
+                    stat.potential_goals.to_string(),
+                    stat.potential_yr_cards.to_string(),
+                    stat.potential_red_cards.to_string(),
                     points,
                 ]
             });
