@@ -35,6 +35,23 @@ pub struct Club {
 }
 
 impl Club {
+    pub fn player(&self) -> Vec<&Player> {
+        let mut player = Vec::new();
+        for p in &self.goalkeeper {
+            player.push(p);
+        }
+        for p in &self.defender {
+            player.push(p);
+        }
+        for p in &self.midfielder {
+            player.push(p);
+        }
+        for p in &self.forward {
+            player.push(p);
+        }
+        player
+    }
+
     pub fn len(&self) -> usize {
         self.goalkeeper.len() + self.defender.len() + self.midfielder.len() + self.forward.len()
     }

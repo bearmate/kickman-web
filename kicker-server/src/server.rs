@@ -7,7 +7,7 @@ use rocket::Route;
 
 use crate::auth;
 use crate::stats::*;
-use crate::storage::{Data, YearData};
+use crate::storage::{Data, PlayerIndex, YearData};
 
 static SERVER: OnceCell<Server> = OnceCell::new();
 
@@ -58,16 +58,18 @@ pub fn routes() -> Vec<Route> {
 
 #[derive(Debug)]
 struct Server {
+    index: PlayerIndex,
     data: Data,
     year: Year,
 }
 
 impl Server {
     fn initialize() -> Result<Server, Box<dyn std::error::Error>> {
+        let index = PlayerIndex::load()?;
         let data = Data::load()?;
         let year = Year::from_str("2021-22").unwrap();
 
-        Ok(Server { data, year })
+        Ok(Server { index, data, year })
     }
 
     fn index(&self) -> String {
@@ -127,7 +129,7 @@ impl Server {
         let stats = ManagerStatistics::load(manager_data, &data.matches);
 
         let headers = vec![
-            "Spieler", "Position", "Note", "Spiele", "Tore", "Gelb-Rot", "Rot", "Punkte",
+            "Spieler", "Position", "Verein", "Note", "Spiele", "Tore", "Gelb-Rot", "Rot", "Punkte",
         ];
 
         let mut content: Vec<_> = stats.stats.into_iter().collect();
@@ -139,6 +141,11 @@ impl Server {
         let content = content
             .iter()
             .map(|((player, position, substitute), stat)| {
+                let club = self
+                    .index
+                    .get(player)
+                    .map(|club| club.to_string())
+                    .unwrap_or_default();
                 let player = player.name();
                 let mut position = match *position {
                     PlayerPosition::Goalkeeper => "Tor".to_string(),
@@ -169,7 +176,7 @@ impl Server {
                 }
 
                 vec![
-                    player, position, grade, matches, goals, yr_cards, red_cards, points,
+                    player, position, club, grade, matches, goals, yr_cards, red_cards, points,
                 ]
             });
 
@@ -188,7 +195,7 @@ impl Server {
         let stats = ManagerMatchdayStatistics::load(manager_data, match_data, matchday);
 
         let headers = vec![
-            "Spieler", "Position", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
+            "Spieler", "Position", "Verein", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
         ];
 
         let mut content: Vec<_> = stats.player.into_iter().collect();
@@ -200,6 +207,11 @@ impl Server {
         let content = content
             .iter()
             .map(|((player, position, substitute), stat)| {
+                let club = self
+                    .index
+                    .get(player)
+                    .map(|club| club.to_string())
+                    .unwrap_or_default();
                 let player = player.name();
                 let mut position = match *position {
                     PlayerPosition::Goalkeeper => "Tor".to_string(),
@@ -218,6 +230,7 @@ impl Server {
                 vec![
                     player,
                     position,
+                    club,
                     stat.grade.to_string(),
                     stat.potential_goals.to_string(),
                     stat.potential_yr_cards.to_string(),

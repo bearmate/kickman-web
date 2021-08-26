@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use kicker::club::{Club, ClubName};
 use kicker::manager::{Season, Team, Year};
-use kicker::MatchdayAssessment;
+use kicker::{MatchdayAssessment, Player};
 
 #[derive(Debug)]
 pub struct Data {
@@ -72,14 +74,14 @@ pub struct ManagerData {
 impl ManagerData {
     fn load(files: &BTreeMap<Season, PathBuf>) -> Result<ManagerData, Box<dyn std::error::Error>> {
         let winter_team_file = files.get(&Season::Winter).expect("Missing manager file");
-        let winter_team_file = std::fs::File::open(winter_team_file)?;
+        let winter_team_file = File::open(winter_team_file)?;
 
         let winter_team = Team::deserialize(winter_team_file)?;
 
         let mut summer_team = None;
 
         if let Some(summer_team_file) = files.get(&Season::Summer) {
-            let summer_team_file = std::fs::File::open(summer_team_file)?;
+            let summer_team_file = File::open(summer_team_file)?;
 
             summer_team = Some(Team::deserialize(summer_team_file)?);
         }
@@ -173,4 +175,42 @@ fn load_match_files() -> Result<BTreeMap<Year, BTreeMap<usize, PathBuf>>, Box<dy
     }
 
     Ok(map)
+}
+
+#[derive(Debug)]
+pub struct PlayerIndex {
+    player: BTreeMap<Player, ClubName>,
+}
+
+impl PlayerIndex {
+    pub fn get(&self, player: &Player) -> Option<&ClubName> {
+        self.player.get(player)
+    }
+
+    pub fn load() -> Result<PlayerIndex, Box<dyn std::error::Error>> {
+        let mut player = BTreeMap::new();
+
+        for file in std::fs::read_dir("./data/clubs/")? {
+            let file = file?;
+            let file = file.path();
+            let stem = file
+                .file_stem()
+                .expect("Invalid file in clubs folder")
+                .to_string_lossy()
+                .to_string();
+
+            let file = File::open(file)?;
+
+            let club_name = ClubName::new(stem);
+            let club = Club::deserialize(file)?;
+
+            for p in club.player() {
+                if player.insert(p.clone(), club_name.clone()).is_some() {
+                    eprintln!("WARNING: Player {} was found multiple times!!", p.name());
+                }
+            }
+        }
+
+        Ok(PlayerIndex { player })
+    }
 }
