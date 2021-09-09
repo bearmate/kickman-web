@@ -1969,6 +1969,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kicker-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+]
+
+[[package]]
+name = "kicker-game"
+version = "0.1.0"
+dependencies = [
+ "kicker-core",
+]
+
+[[package]]
 name = "kicker-manager"
 version = "0.1.0"
 dependencies = [
