@@ -5,8 +5,6 @@ extern crate rocket;
 
 mod auth;
 mod server;
-mod stats;
-mod storage;
 
 #[launch]
 fn rocket() -> _ {

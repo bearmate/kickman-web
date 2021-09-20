@@ -1,0 +1,28 @@
+[package]
+name = "kicker-database"
+version = "0.1.0"
+edition = "2018"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+# By default data management for clubs, manager and matches is enabled
+default = ["clubs", "manager", "matches"]
+
+# You can disable the default features and re-enable selectively
+clubs = ["__csv"]
+manager = ["__json"]
+matches = ["__csv"]
+
+# Private features: do not enable manually
+__csv = ["__serde", "csv"]
+__json = ["__serde", "serde_json"]
+__serde = ["kicker-game/serde1", "serde"]
+
+[dependencies]
+csv = { version = "1.1", optional = true }
+kicker-game = { path = "../kicker-game" }
+log = "0.4"
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
+thiserror = "1.0"

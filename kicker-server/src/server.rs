@@ -1,13 +1,17 @@
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::{Arc, Mutex};
+
 use build_html::Html as _;
-use kicker::manager::Year;
-use kicker::PlayerPosition;
+use kicker_database::Database;
+use kicker_game::manager::ManagerTeamPosition;
+use kicker_game::{Matchday, Position, Season, SeasonMatchday};
+use kicker_statistics::StatsProvider;
 use once_cell::sync::OnceCell;
 use rocket::response::content::Html;
 use rocket::Route;
 
 use crate::auth;
-use crate::stats::*;
-use crate::storage::{Data, PlayerIndex, YearData};
 
 static SERVER: OnceCell<Server> = OnceCell::new();
 
@@ -22,7 +26,7 @@ fn get_index(_access: auth::Access) -> Html<String> {
 }
 
 #[get("/<matchday>", rank = 3)]
-fn get_matchday(matchday: usize, _access: auth::Access) -> Option<Html<String>> {
+fn get_matchday(matchday: u8, _access: auth::Access) -> Option<Html<String>> {
     SERVER
         .get()
         .expect("Server is not initialized")
@@ -42,7 +46,7 @@ fn get_manager(manager: &str, _access: auth::Access) -> Option<Html<String>> {
 #[get("/<manager>/<matchday>", rank = 3)]
 fn get_manager_matchday(
     manager: &str,
-    matchday: usize,
+    matchday: u8,
     _access: auth::Access,
 ) -> Option<Html<String>> {
     SERVER
@@ -58,26 +62,32 @@ pub fn routes() -> Vec<Route> {
 
 #[derive(Debug)]
 struct Server {
-    index: PlayerIndex,
-    data: Data,
-    year: Year,
+    database: Arc<Mutex<Database>>,
+    season: Season,
 }
 
 impl Server {
     fn initialize() -> Result<Server, Box<dyn std::error::Error>> {
-        let index = PlayerIndex::load()?;
-        let data = Data::load()?;
-        let year = Year::from_str("2021-22").unwrap();
+        let database = Arc::new(Mutex::new(Database::init(&Path::new("./data"))?));
+        let season = Season::from_str("2021-22").unwrap();
 
-        Ok(Server { index, data, year })
+        Ok(Server { database, season })
+    }
+
+    fn statistics(&self) -> StatsProvider {
+        StatsProvider::new(self.database.clone())
     }
 
     fn index(&self) -> String {
-        let stats = Statistics::load(self.data());
+        let stats = self
+            .statistics()
+            .season_league_stats(self.season, "buli")
+            .expect("Failed to find season league stats");
+
+        let mut content: Vec<_> = stats.manager.into_iter().collect();
+        content.sort_unstable_by(|lhs, rhs| lhs.1.partial_cmp(&rhs.1).unwrap().reverse());
 
         let headers = vec!["Platz", "Manager", "Punkte"];
-        let mut content: Vec<_> = stats.stats.into_iter().collect();
-        content.sort_unstable_by(|lhs, rhs| lhs.1.partial_cmp(&rhs.1).unwrap().reverse());
         let content = content
             .iter()
             .enumerate()
@@ -94,14 +104,20 @@ impl Server {
         matchday_selection + &table
     }
 
-    fn matchday(&self, matchday: usize) -> Option<String> {
-        let data = self.data();
-        let match_data = data.matches.get(&matchday)?;
-        let stats = MatchdayStatistics::load(&data.managers, match_data, matchday);
+    fn matchday(&self, matchday: u8) -> Option<String> {
+        let season_matchday = SeasonMatchday {
+            season: self.season,
+            matchday: Matchday::new(matchday)?,
+        };
+        let stats = self
+            .statistics()
+            .matchday_league_stats(&season_matchday, "buli")
+            .expect("Failed to find matchday league stats");
+
+        let mut content: Vec<_> = stats.manager.into_iter().collect();
+        content.sort_unstable_by(|lhs, rhs| lhs.1.partial_cmp(&rhs.1).unwrap().reverse());
 
         let headers = vec!["Platz", "Manager", "Punkte"];
-        let mut content: Vec<_> = stats.managers.into_iter().collect();
-        content.sort_unstable_by(|lhs, rhs| lhs.1.partial_cmp(&rhs.1).unwrap().reverse());
         let content = content
             .iter()
             .enumerate()
@@ -124,61 +140,75 @@ impl Server {
     }
 
     fn manager(&self, manager: &str) -> Option<String> {
-        let data = self.data();
-        let manager_data = data.managers.get(&manager.replace("_", " "))?;
-        let stats = ManagerStatistics::load(manager_data, &data.matches);
+        let stats = self
+            .statistics()
+            .season_manager_stats(self.season, "buli", &manager.replace("_", " "))
+            .expect("Failed to find season manager stats");
+
+        // TODO: stats for the second round
+        let stats = stats.first_round;
+        let points = stats.points;
 
         let headers = vec![
             "Spieler", "Position", "Verein", "Note", "Spiele", "Tore", "Gelb-Rot", "Rot", "Punkte",
         ];
 
-        let mut content: Vec<_> = stats.stats.into_iter().collect();
-        content.sort_unstable_by(|lhs, rhs| {
-            (&lhs.0 .1, &lhs.0 .2)
-                .partial_cmp(&(&rhs.0 .1, &rhs.0 .2))
-                .unwrap()
-        });
-        let content = content
-            .iter()
-            .map(|((player, position, substitute), stat)| {
-                let club = self
-                    .index
-                    .get(player)
-                    .map(|club| club.to_string())
-                    .unwrap_or_default();
-                let player = player.name();
-                let mut position = match *position {
-                    PlayerPosition::Goalkeeper => "Tor".to_string(),
-                    PlayerPosition::Defender => "Abwehr".to_string(),
-                    PlayerPosition::Midfielder => "Mittelfeld".to_string(),
-                    PlayerPosition::Forward => "Sturm".to_string(),
+        let content = stats
+            .player()
+            .map(|(pos, entry)| {
+                let pos_to_str = |pos| match pos {
+                    Position::Goalkeeper => "Tor",
+                    Position::Defender => "Abwehr",
+                    Position::Midfielder => "Mittelfeld",
+                    Position::Forward => "Sturm",
                 };
-                if *substitute {
-                    position = format!("[{}]", position);
+                let pos_to_str = |pos| match pos {
+                    ManagerTeamPosition::Main(pos) => pos_to_str(pos).to_string(),
+                    ManagerTeamPosition::Substitute(pos) => format!("[{}]", pos_to_str(pos)),
+                };
+
+                let club = entry.club.as_deref().unwrap_or("-").to_string();
+                let player = entry.player.to_string();
+                let position = pos_to_str(pos);
+                let grade = entry
+                    .stats
+                    .grade
+                    .as_ref()
+                    .map(|grade| grade.to_string())
+                    .unwrap_or_else(|| "_".to_string());
+                let games = entry.stats.games.to_string();
+                let mut goals = entry.stats.goals.to_string();
+                if entry.stats.goals != entry.stats.pot_goals {
+                    goals += &format!(" ({})", entry.stats.pot_goals);
                 }
-                let grade = stat.grade.to_string();
-                let matches = stat.matches.to_string();
-                let mut goals = stat.actual_goals.to_string();
-                if stat.actual_goals != stat.potential_goals {
-                    goals += &format!(" ({})", stat.potential_goals);
+                let mut yr_cards = entry.stats.yr_cards.to_string();
+                if entry.stats.yr_cards != entry.stats.pot_yr_cards {
+                    yr_cards += &format!(" ({})", entry.stats.pot_yr_cards);
                 }
-                let mut yr_cards = stat.actual_yr_cards.to_string();
-                if stat.actual_yr_cards != stat.potential_yr_cards {
-                    yr_cards += &format!(" ({})", stat.potential_yr_cards);
+                let mut red_cards = entry.stats.red_cards.to_string();
+                if entry.stats.red_cards != entry.stats.pot_red_cards {
+                    red_cards += &format!(" ({})", entry.stats.pot_red_cards);
                 }
-                let mut red_cards = stat.actual_red_cards.to_string();
-                if stat.actual_red_cards != stat.potential_red_cards {
-                    red_cards += &format!(" ({})", stat.potential_red_cards);
-                }
-                let mut points = stat.actual_points.to_string();
-                if stat.actual_points != stat.potential_points {
-                    points += &format!(" ({})", stat.potential_points);
+                let mut points = entry.stats.points.to_string();
+                if entry.stats.points != entry.stats.pot_points {
+                    points += &format!(" ({})", entry.stats.pot_points);
                 }
 
                 vec![
-                    player, position, club, grade, matches, goals, yr_cards, red_cards, points,
+                    player, position, club, grade, games, goals, yr_cards, red_cards, points,
                 ]
-            });
+            })
+            .chain(std::iter::once(vec![
+                String::new(), // player
+                String::new(), // position
+                String::new(), // club
+                String::new(), // grade
+                String::new(), // games
+                String::new(), // goals
+                String::new(), // yr_cards
+                String::new(), // red_cards
+                points.to_string(),
+            ]));
 
         let caption = format!("<h1>{}</h1>", &manager.replace("_", " "));
         let table = Self::table(&headers, content);
@@ -188,56 +218,66 @@ impl Server {
         Some(caption + &matchday_selection + &table + back_link)
     }
 
-    fn manager_matchday(&self, manager: &str, matchday: usize) -> Option<String> {
-        let data = self.data();
-        let manager_data = data.managers.get(&manager.replace("_", " "))?;
-        let match_data = data.matches.get(&matchday)?;
-        let stats = ManagerMatchdayStatistics::load(manager_data, match_data, matchday);
+    fn manager_matchday(&self, manager: &str, matchday: u8) -> Option<String> {
+        let season_matchday = SeasonMatchday {
+            season: self.season,
+            matchday: Matchday::new(matchday)?,
+        };
+        let stats = self
+            .statistics()
+            .matchday_manager_stats(&season_matchday, "buli", &manager.replace("_", " "))
+            .expect("Failed to find matchday manager stats");
+        let points = stats.points;
+
+        let content = stats
+            .player()
+            .map(|(pos, entry)| {
+                let pos_to_str = |pos| match pos {
+                    Position::Goalkeeper => "Tor",
+                    Position::Defender => "Abwehr",
+                    Position::Midfielder => "Mittelfeld",
+                    Position::Forward => "Sturm",
+                };
+                let pos_to_str = |pos| match pos {
+                    ManagerTeamPosition::Main(pos) => pos_to_str(pos).to_string(),
+                    ManagerTeamPosition::Substitute(pos) => format!("[{}]", pos_to_str(pos)),
+                };
+
+                let club = entry.club.as_deref().unwrap_or("-").to_string();
+                let player = entry.player.to_string();
+                let position = pos_to_str(pos);
+                let grade = entry
+                    .stats
+                    .grade
+                    .as_ref()
+                    .map(|grade| grade.to_string())
+                    .unwrap_or_else(|| "-".to_string());
+                let goals = entry.stats.pot_goals.to_string();
+                let yr_cards = entry.stats.pot_yr_cards.to_string();
+                let red_cards = entry.stats.pot_red_cards.to_string();
+                let mut points = entry.stats.points.to_string();
+                if entry.stats.points != entry.stats.pot_points {
+                    points += &format!(" ({})", entry.stats.pot_points);
+                }
+
+                vec![
+                    player, position, club, grade, goals, yr_cards, red_cards, points,
+                ]
+            })
+            .chain(std::iter::once(vec![
+                String::new(), // player
+                String::new(), // position
+                String::new(), // club
+                String::new(), // grade
+                String::new(), // goals
+                String::new(), // yr_cards
+                String::new(), // red_cards
+                points.to_string(),
+            ]));
 
         let headers = vec![
             "Spieler", "Position", "Verein", "Note", "Tore", "Gelb-Rot", "Rot", "Punkte",
         ];
-
-        let mut content: Vec<_> = stats.player.into_iter().collect();
-        content.sort_unstable_by(|lhs, rhs| {
-            (&lhs.0 .1, &lhs.0 .2)
-                .partial_cmp(&(&rhs.0 .1, &rhs.0 .2))
-                .unwrap()
-        });
-        let content = content
-            .iter()
-            .map(|((player, position, substitute), stat)| {
-                let club = self
-                    .index
-                    .get(player)
-                    .map(|club| club.to_string())
-                    .unwrap_or_default();
-                let player = player.name();
-                let mut position = match *position {
-                    PlayerPosition::Goalkeeper => "Tor".to_string(),
-                    PlayerPosition::Defender => "Abwehr".to_string(),
-                    PlayerPosition::Midfielder => "Mittelfeld".to_string(),
-                    PlayerPosition::Forward => "Sturm".to_string(),
-                };
-                if *substitute {
-                    position = format!("[{}]", position);
-                }
-                let mut points = stat.actual_points.to_string();
-                if stat.actual_points != stat.potential_points {
-                    points += &format!(" ({})", stat.potential_points);
-                }
-
-                vec![
-                    player,
-                    position,
-                    club,
-                    stat.grade.to_string(),
-                    stat.potential_goals.to_string(),
-                    stat.potential_yr_cards.to_string(),
-                    stat.potential_red_cards.to_string(),
-                    points,
-                ]
-            });
 
         let caption = format!("<h1>{}</h1>", &manager.replace("_", " "));
         let table = Self::table(&headers, content);
@@ -247,16 +287,17 @@ impl Server {
         Some(caption + &matchday_selection + &table + &back_link)
     }
 
-    fn data(&self) -> &YearData {
-        self.data
-            .data
-            .get(&self.year)
-            .expect("Could not find data for current year")
-    }
+    fn matchday_selection(&self, path: &str, selected: Option<u8>) -> String {
+        let mut matchdays: Vec<_> = self
+            .database
+            .lock()
+            .expect("Failed to lock database (matchday selection)")
+            .matchdays()
+            .map(|md| md.0.matchday)
+            .collect();
+        matchdays.sort();
 
-    fn matchday_selection(&self, path: &str, selected: Option<usize>) -> String {
-        let matchdays = get_matchdays(self.data());
-        let current_matchday = matchdays.len();
+        let current_matchday = matchdays.last().expect("No matchdays available");
 
         let mut s = "<select onchange=\"location.pathname = this.value;\">".to_string();
 
@@ -270,7 +311,8 @@ impl Server {
             current_matchday
         );
 
-        for matchday in get_matchdays(self.data()) {
+        for matchday in matchdays {
+            let matchday: u8 = matchday.into();
             s += &format!(
                 "<option value=\"{0}/{1}\" {2}>Spieltag {1}</option>",
                 path,

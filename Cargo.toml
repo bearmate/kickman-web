@@ -1,9 +1,13 @@
 [workspace]
 members = [
-    "kicker",
     "kicker-core",
+    "kicker-database",
     "kicker-game",
     "kicker-manager",
+    "kicker-manager-gui",
     "kicker-scraper",
+    "kicker-scraper-cli",
     "kicker-server",
+    "kicker-statistics",
+    "xtask",
 ]

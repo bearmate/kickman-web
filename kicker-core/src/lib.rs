@@ -9,12 +9,13 @@
 //! deserialization for some types.
 
 use std::fmt::{self, Debug};
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::num::{NonZeroU8, NonZeroUsize, ParseFloatError, ParseIntError};
 use std::str::FromStr;
 
 use chrono::Datelike;
-#[cfg(feature = "serde")]
+#[cfg(feature = "serde1")]
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 /// Football player
 ///
@@ -24,7 +25,7 @@ use serde::{Deserialize, Serialize};
 /// Additional attributes may be needed for identification in the future, when
 /// multiple players with the exactly same names need to be distinguished from
 /// each other.
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 pub struct Player {
     last_name: String,
@@ -68,6 +69,38 @@ impl fmt::Display for Player {
     }
 }
 
+impl FromStr for Player {
+    type Err = ParsePlayerError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut parts = s.split(',');
+
+        let last_name = parts
+            .next()
+            .ok_or(ParsePlayerError::MissingName)?
+            .to_string();
+        let first_name = parts.next().map(|s| s.to_string());
+
+        if parts.next().is_some() {
+            Err(ParsePlayerError::TooManyParts(s.to_string()))
+        } else {
+            Ok(Player {
+                last_name,
+                first_name,
+            })
+        }
+    }
+}
+
+/// Error while parsing a player name
+#[derive(Error, Debug, Clone)]
+pub enum ParsePlayerError {
+    #[error("Empty name")]
+    MissingName,
+    #[error("Name with more than two parts")]
+    TooManyParts(String),
+}
+
 /// Grade for a player or a club
 ///
 /// The grade is a number between ``1.0`` and ``6.0`` in ``0.5`` steps where
@@ -90,8 +123,8 @@ impl fmt::Display for Player {
 /// |  5.0  |      3 |
 /// |  5.5  |      2 |
 /// |  6.0  |      1 |
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub struct Grade {
     points: u8,
 }
@@ -155,20 +188,27 @@ impl fmt::Display for Grade {
 }
 
 impl FromStr for Grade {
-    type Err = ParseError;
+    type Err = ParseGradeError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.parse()
-            .ok()
-            .map(|dec| Self::from_decimal(dec))
-            .flatten()
-            .ok_or_else(|| ParseError::new(s, "season"))
+        let s = s.replace(",", ".");
+        let decimal = s.parse()?;
+        Grade::from_decimal(decimal).ok_or(ParseGradeError::InvalidGrade(decimal))
     }
 }
 
+/// Error while parsing a grade
+#[derive(Error, Debug, Clone)]
+pub enum ParseGradeError {
+    #[error("Invalid floating point number")]
+    InvalidNumber(#[from] ParseFloatError),
+    #[error("Invalid grade")]
+    InvalidGrade(f32),
+}
+
 /// Player position
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Position {
     Goalkeeper,
     Defender,
@@ -188,7 +228,7 @@ impl fmt::Display for Position {
 }
 
 impl FromStr for Position {
-    type Err = ParseError;
+    type Err = ParsePositionError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
@@ -196,13 +236,21 @@ impl FromStr for Position {
             "Defender" => Ok(Position::Defender),
             "Midfielder" => Ok(Position::Midfielder),
             "Forward" => Ok(Position::Forward),
-            _ => Err(ParseError::new(s, "season")),
+            _ => Err(ParsePositionError::Invalid(s.to_string())),
         }
     }
 }
 
+/// Error while parsing a player position
+#[derive(Error, Debug, Clone)]
+pub enum ParsePositionError {
+    #[error("Invalid player position name")]
+    Invalid(String),
+}
+
 /// Football season
-#[derive(Debug)]
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Season {
     year: NonZeroUsize,
 }
@@ -243,41 +291,49 @@ impl fmt::Display for Season {
     }
 }
 
-impl FromStr for Season {
-    type Err = ParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut iter = s.split("-");
-        let year0 = match iter.next() {
-            Some(year) => year,
-            None => return Err(ParseError::new(s, "season")),
-        };
-        let year0: usize = match year0.parse() {
-            Ok(year) => year,
-            Err(_) => return Err(ParseError::new(s, "season")),
-        };
-        if let Some(year1) = iter.next() {
-            if !year1
-                .parse()
-                .map(|year: usize| year < year0 && (year0 - year) % 100 == 1)
-                .unwrap_or(true)
-            {
-                return Err(ParseError::new(s, "season"));
-            }
-            if iter.next().is_some() {
-                return Err(ParseError::new(s, "season"));
-            }
-        }
-        if let Some(season) = Season::new(year0) {
-            Ok(season)
-        } else {
-            Err(ParseError::new(s, "season"))
-        }
+impl Default for Season {
+    fn default() -> Self {
+        Self::current()
     }
 }
 
+impl FromStr for Season {
+    type Err = ParseSeasonError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut iter = s.split("-");
+        let year0 = iter.next().ok_or(ParseSeasonError::MissingYear)?.parse()?;
+        if let Some(year1) = iter.next().map(|year| year.parse()).transpose()? {
+            if year1 < (year0 % 100) || year1 - (year0 % 100) != 1 {
+                return Err(ParseSeasonError::InconsistentYears(year0, year1));
+            }
+            if iter.next().is_some() {
+                return Err(ParseSeasonError::InvalidFormat(s.to_string()));
+            }
+        }
+
+        Season::new(year0).ok_or(ParseSeasonError::YearZero)
+    }
+}
+
+/// Error while parsing a football season
+#[derive(Error, Debug, Clone)]
+pub enum ParseSeasonError {
+    #[error("Missing season year")]
+    MissingYear,
+    #[error("Invalid year number")]
+    InvalidYear(#[from] ParseIntError),
+    #[error("Year numbers of season are inconsistent")]
+    InconsistentYears(usize, usize),
+    #[error("Invalid season year format")]
+    InvalidFormat(String),
+    #[error("Invalid season year zero")]
+    YearZero,
+}
+
 /// Season round
-#[derive(Debug)]
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SeasonRound {
     First,
     Second,
@@ -310,19 +366,27 @@ impl fmt::Display for SeasonRound {
 }
 
 impl FromStr for SeasonRound {
-    type Err = ParseError;
+    type Err = ParseSeasonRoundError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "first" => Ok(SeasonRound::First),
             "second" => Ok(SeasonRound::Second),
-            _ => Err(ParseError::new(s, "season round")),
+            _ => Err(ParseSeasonRoundError::Invalid(s.to_string())),
         }
     }
 }
 
-/// Season matchday
-#[derive(Debug)]
+/// Error while parsing a season round
+#[derive(Error, Debug, Clone)]
+pub enum ParseSeasonRoundError {
+    #[error("Invalid season round name")]
+    Invalid(String),
+}
+
+/// Matchday of a season
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Matchday(NonZeroU8);
 
 impl Matchday {
@@ -337,6 +401,15 @@ impl Matchday {
             NonZeroU8::new(day).map(|day| Matchday(day))
         }
     }
+
+    /// Returns the season round of the matchday
+    pub fn season_round(&self) -> SeasonRound {
+        match self.0.into() {
+            1..=17 => SeasonRound::First,
+            18..=34 => SeasonRound::Second,
+            _ => unreachable!(),
+        }
+    }
 }
 
 impl fmt::Display for Matchday {
@@ -346,20 +419,82 @@ impl fmt::Display for Matchday {
 }
 
 impl FromStr for Matchday {
-    type Err = ParseError;
+    type Err = ParseMatchdayError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let day: u8 = match s.parse() {
-            Ok(day) => day,
-            Err(_) => return Err(ParseError::new(s, "matchday")),
-        };
-        Self::new(day).ok_or_else(|| ParseError::new(s, "matchday"))
+        let day = s.parse()?;
+        Matchday::new(day).ok_or(ParseMatchdayError::OutOfRange(day))
     }
+}
+
+impl Into<u8> for Matchday {
+    fn into(self) -> u8 {
+        self.0.into()
+    }
+}
+
+/// Error while parsing a matchday
+#[derive(Error, Debug)]
+pub enum ParseMatchdayError {
+    #[error("Invalid matchday number")]
+    InvalidNumber(#[from] ParseIntError),
+    #[error("Matchday out of valid range")]
+    OutOfRange(u8),
+}
+
+/// Combination of a season and a matchday
+///
+/// A ``SeasonMatchday`` uniquely identifies a matchday.
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SeasonMatchday {
+    pub season: Season,
+    pub matchday: Matchday,
+}
+
+impl fmt::Display for SeasonMatchday {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}/{}", self.season, self.matchday)
+    }
+}
+
+impl FromStr for SeasonMatchday {
+    type Err = ParseSeasonMatchdayError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut parts = s.split('/');
+        let parts = (parts.next(), parts.next(), parts.next());
+
+        if let (Some(matchday), None, None) = parts {
+            let season = Season::current();
+            let matchday = matchday.parse()?;
+            Ok(SeasonMatchday { season, matchday })
+        } else if let (Some(season), Some(matchday), None) = parts {
+            let season = season.parse()?;
+            let matchday = matchday.parse()?;
+            Ok(SeasonMatchday { season, matchday })
+        } else {
+            Err(ParseSeasonMatchdayError::InvalidFormat(s.to_string()))
+        }
+    }
+}
+
+/// Error while parsing a season matchday
+#[derive(Error, Debug)]
+pub enum ParseSeasonMatchdayError {
+    #[error("Invalid format")]
+    InvalidFormat(String),
+    #[error("Error while parsing season")]
+    InvalidSeason(#[from] ParseSeasonError),
+    #[error("Error while parsing matchday")]
+    InvalidMatchday(#[from] ParseMatchdayError),
 }
 
 /// Football club squad
 ///
 /// Collection of all players of a club.
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone)]
 pub struct Squad {
     goalkeeper: Vec<Player>,
     defender: Vec<Player>,
@@ -419,29 +554,9 @@ impl Squad {
             || self.midfielder.contains(player)
             || self.forward.contains(player)
     }
-}
 
-/// An error while parsing text
-#[derive(Debug)]
-pub struct ParseError {
-    /// The text that could not be parsed
-    pub text: String,
-    type_name: &'static str,
-}
-
-impl ParseError {
-    fn new<S: ToString>(text: S, type_name: &'static str) -> ParseError {
-        ParseError {
-            text: text.to_string(),
-            type_name,
-        }
+    /// Returns the number of players in the squad
+    pub fn len(&self) -> usize {
+        self.goalkeeper.len() + self.defender.len() + self.midfielder.len() + self.forward.len()
     }
 }
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "Failed to parse \"{}\" as {}", self.text, self.type_name)
-    }
-}
-
-impl std::error::Error for ParseError {}
