@@ -93,12 +93,13 @@ impl PlayerStats {
         let mut stats = PlayerStats::default();
 
         if let Some(assessment) = assessment {
-            stats.games = 1;
             stats.pot_goals = assessment.goals;
             stats.pot_yr_cards = assessment.yr_cards;
             stats.pot_red_cards = assessment.red_cards;
 
             if let Some(grade) = &assessment.grade {
+                stats.games = 1;
+
                 stats.grade = Some(grade.clone());
                 stats.goals = stats.pot_goals;
                 stats.yr_cards = stats.pot_yr_cards;
