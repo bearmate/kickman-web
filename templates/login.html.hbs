@@ -3,20 +3,27 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Login</title>
+
+    <style>
+        * {
+            font-family: Arial;
+            font-size: 14px;
+        }
+    </style>
 </head>
 
 <body>
     {{#if message}}
-    <p>{{#if kind}}{{kind}}: {{/if}}{{ message }}</p>
+    <p style="margin: 10px;">{{#if kind}}{{kind}}: {{/if}}{{ message }}</p>
     {{/if}}
 
-    <form action="/login" method="post" accept-charset="utf-8">
-        <label for="username">username</label><br>
-        <input type="text" name="username" id="username" value="" /><br>
-        <label for="password">password</label><br>
-        <input type="password" name="password" id="password" value="" /><br>
+    <form action="/login" method="post" accept-charset="utf-8" style="margin: 10px;">
+        <label for="username">Nutzername</label><br>
+        <input type="text" name="username" id="username" value="" style="margin-bottom: 10px;" /><br>
+        <label for="password">Passwort</label><br>
+        <input type="password" name="password" id="password" value="" style="margin-bottom: 10px;" /><br>
         <p><input type="submit" value="login"></p><br>
     </form>
 

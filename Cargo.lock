@@ -267,12 +267,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "build_html"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb15abb272c3d877280d1d8fe509eb141f71bcefde3069bd8e74b72169dccbcf"
-
-[[package]]
 name = "bumpalo"
 version = "2.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2049,13 +2043,13 @@ dependencies = [
 name = "kicker-server"
 version = "0.1.0"
 dependencies = [
- "build_html",
  "kicker-database",
  "kicker-game",
  "kicker-statistics",
  "once_cell",
  "rocket",
  "rocket_dyn_templates",
+ "serde",
 ]
 
 [[package]]

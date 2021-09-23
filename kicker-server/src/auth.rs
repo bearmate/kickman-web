@@ -55,7 +55,7 @@ fn post_login(jar: &CookieJar, login: Form<Login>) -> Result<Redirect, Flash<Red
     } else {
         Err(Flash::error(
             Redirect::to(rocket::uri!("/login")),
-            "Invalid username/password.",
+            "Falscher Nutzername und/oder falsches Passwort.",
         ))
     }
 }

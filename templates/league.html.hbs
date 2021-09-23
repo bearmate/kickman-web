@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>League Ranking</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial;
+        }
+
+        .container {
+            width: -moz-fit-content;
+            width: fit-content;
+            margin: 0 auto;
+        }
+
+        .matchday-selection {
+            width: 100%;
+            padding: 12px 15px;
+            text-align: center;
+            font-size: 20px;
+        }
+
+        .league-ranking {
+            border-collapse: collapse;
+            font-size: 18px;
+            margin-top: 10px;
+        }
+
+        .league-ranking td,
+        .league-ranking th {
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <select class="matchday-selection" onchange="location.pathname = this.value;">
+            {{#each matchdays}}
+            <option value="{{link}}" {{#if selected}}selected{{/if}}>{{text}}</option>
+            {{/each}}
+        </select>
+
+        <table class="league-ranking">
+            <thead>
+                <tr>
+                    <th>Platz</th>
+                    <th>Manager</th>
+                    <th>Punkte</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#each manager}}
+                <tr>
+                    <td>{{place}}</td>
+                    <td><a href="{{link}}">{{name}}</a></td>
+                    <td>{{points}}</td>
+                </tr>
+                {{/each}}
+            </tbody>
+        </table>
+    </div>
+</body>
+
+</html>
