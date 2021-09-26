@@ -6,8 +6,8 @@ use std::fs::{File, FileType, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use iced::{
-    button, text_input, Button, Color, HorizontalAlignment, Length, Row, Scrollable, Subscription,
-    Text, TextInput,
+    button, pick_list, text_input, Button, Color, HorizontalAlignment, Length, PickList, Row,
+    Scrollable, Space, Subscription, Text, TextInput,
 };
 use kicker_database::Database;
 use kicker_game::manager::{ManagerTeam, ManagerTeamSubstitutes};
@@ -30,9 +30,15 @@ impl button::StyleSheet for ButtonHighlightStyle {
 
 pub struct TeamPaneData {
     database: RefCell<Database>,
+    leagues: Vec<String>,
+    rounds: Vec<String>,
+    new_league: bool,
 
-    manager: (text_input::State, String),
+    league_picker: (pick_list::State<String>, Option<String>),
     league: (text_input::State, String),
+    season: (text_input::State, String),
+    season_round: (pick_list::State<String>, Option<String>),
+    manager: (text_input::State, String),
     save: button::State,
 
     goalkeeper: (button::State, Option<Player>),
@@ -47,10 +53,22 @@ pub struct TeamPaneData {
 
 impl TeamPaneData {
     pub fn new(database: Database) -> TeamPaneData {
+        let mut leagues = Vec::new();
+        for league in database.leagues() {
+            leagues.push(league.to_string());
+        }
+        leagues.push("<Neue Liga>".to_string());
+
         TeamPaneData {
             database: RefCell::new(database),
-            manager: Default::default(),
+            leagues,
+            rounds: vec!["Hinrunde".to_string(), "Rückrunde".to_string()],
+            new_league: false,
+            league_picker: Default::default(),
             league: Default::default(),
+            season: (Default::default(), Season::current().to_string()),
+            season_round: Default::default(),
+            manager: Default::default(),
             save: Default::default(),
             goalkeeper: Default::default(),
             substitute_goalkeeper: Default::default(),
@@ -63,6 +81,15 @@ impl TeamPaneData {
         }
     }
 
+    pub fn update_league_picker(&mut self, selection: String) {
+        self.new_league = selection == "<Neue Liga>";
+        self.league_picker.1 = Some(selection);
+
+        if !self.new_league {
+            self.league.1 = String::new();
+        }
+    }
+
     pub fn update_manager_name(&mut self, name: String) {
         self.manager.1 = name;
     }
@@ -71,38 +98,83 @@ impl TeamPaneData {
         self.league.1 = name;
     }
 
+    pub fn update_season(&mut self, season: String) {
+        self.season.1 = season;
+    }
+
+    pub fn update_season_round(&mut self, round: String) {
+        self.season_round.1 = Some(round);
+    }
+
     pub fn save(&self) {
+        let (league, manager, season, round) = self.team_id().unwrap();
         let mut database = self.database.borrow_mut();
 
-        if !database.contains_league(&self.league.1) {
-            database.insert_league(self.league.1.clone());
+        if !database.contains_league(&league) {
+            database.insert_league(league.clone());
+        }
+
+        if database.contains_manager(&league, season, round, &manager) {
+            database
+                .remove_manager(&league, season, round, &manager)
+                .expect("Failed to remove manager");
         }
 
         database
-            .insert_manager(
-                &self.league.1,
-                Season::new(2021).unwrap(),
-                SeasonRound::First,
-                self.manager.1.clone(),
-                self.get_team().unwrap(),
-            )
+            .insert_manager(&league, season, round, manager, self.get_team().unwrap())
             .expect("Failed to add manager");
     }
 
-    fn is_valid(&self) -> bool {
-        !self.manager.1.is_empty()
-            && !self.league.1.is_empty()
-            && self.goalkeeper.1.is_some()
-            && self.defenders.iter().all(|defender| defender.1.is_some())
-            && self
+    fn team_id(&self) -> Option<(String, String, Season, SeasonRound)> {
+        if self.goalkeeper.1.is_none()
+            || self.defenders.iter().all(|defender| defender.1.is_none())
+            || self
                 .midfielder
                 .iter()
-                .all(|midfielder| midfielder.1.is_some())
-            && self.forward.iter().all(|forward| forward.1.is_some())
-            && self.substitute_goalkeeper.1.is_some()
-            && self.substitute_defender.1.is_some()
-            && self.substitute_midfielder.1.is_some()
-            && self.substitute_forward.1.is_some()
+                .any(|midfielder| midfielder.1.is_none())
+            || self.forward.iter().all(|forward| forward.1.is_none())
+            || self.substitute_goalkeeper.1.is_none()
+            || self.substitute_defender.1.is_none()
+            || self.substitute_midfielder.1.is_none()
+            || self.substitute_forward.1.is_none()
+        {
+            return None;
+        }
+
+        let manager = if self.manager.1.is_empty() {
+            return None;
+        } else {
+            &self.manager.1
+        };
+
+        let league = if self.new_league {
+            if self.league.1.is_empty() {
+                return None;
+            } else {
+                &self.league.1
+            }
+        } else {
+            self.league_picker.1.as_ref()?
+        };
+
+        let season: Season = if self.season.1.is_empty() {
+            return None;
+        } else {
+            self.season.1.parse().ok()?
+        };
+
+        let season_round: SeasonRound = match self.season_round.1.as_ref()?.as_str() {
+            "Hinrunde" => SeasonRound::First,
+            "Rückrunde" => SeasonRound::Second,
+            _ => unreachable!(),
+        };
+
+        Some((
+            league.to_string(),
+            manager.to_string(),
+            season,
+            season_round,
+        ))
     }
 
     pub fn update_slot(&mut self, pos: Position, slot: usize, player: Player) {
@@ -221,7 +293,7 @@ impl TeamPaneData {
         focus: Option<(Position, usize)>,
         mut pane: Scrollable<'a, AppMessage>,
     ) -> Scrollable<'a, AppMessage> {
-        let is_valid = self.is_valid();
+        let team_id = self.team_id();
 
         pane = Self::view_player(
             &mut self.goalkeeper.0,
@@ -305,33 +377,64 @@ impl TeamPaneData {
             pane,
         );
 
-        pane = pane
-            .push(
-                Row::new()
-                    .padding(5)
-                    .push(Text::new("League:"))
-                    .push(TextInput::new(
-                        &mut self.league.0,
-                        "Name",
-                        &self.league.1,
-                        AppMessage::LeagueNameChanged,
-                    )),
-            )
-            .push(
-                Row::new()
-                    .padding(5)
-                    .push(Text::new("Manager:"))
-                    .push(TextInput::new(
-                        &mut self.manager.0,
-                        "Name",
-                        &self.manager.1,
-                        AppMessage::ManagerNameChanged,
-                    )),
-            );
+        pane = pane.push(Space::with_height(Length::Units(20)));
 
-        if is_valid {
-            pane = pane
-                .push(Button::new(&mut self.save, Text::new("Save")).on_press(AppMessage::Save));
+        pane = pane.push(TextInput::new(
+            &mut self.manager.0,
+            "Manager",
+            &self.manager.1,
+            AppMessage::ManagerNameChanged,
+        ));
+
+        pane = pane.push(TextInput::new(
+            &mut self.season.0,
+            "Season",
+            &self.season.1,
+            AppMessage::SeasonChanged,
+        ));
+
+        pane = pane.push(
+            PickList::new(
+                &mut self.season_round.0,
+                &self.rounds,
+                self.season_round.1.clone(),
+                AppMessage::SeasonRoundChanged,
+            )
+            .width(Length::Fill),
+        );
+
+        pane = pane.push(
+            PickList::new(
+                &mut self.league_picker.0,
+                &self.leagues,
+                self.league_picker.1.clone(),
+                AppMessage::LeagueSelectionChanged,
+            )
+            .width(Length::Fill),
+        );
+
+        if self.new_league {
+            pane = pane.push(TextInput::new(
+                &mut self.league.0,
+                "Liga",
+                &self.league.1,
+                AppMessage::LeagueNameChanged,
+            ));
+        }
+
+        if let Some((league, manager, season, round)) = team_id {
+            let button = if self
+                .database
+                .borrow()
+                .contains_manager(&league, season, round, &manager)
+            {
+                Button::new(&mut self.save, Text::new("Überschreiben"))
+            } else {
+                Button::new(&mut self.save, Text::new("Speichern"))
+            };
+            let button = button.on_press(AppMessage::Save);
+
+            pane = pane.push(button);
         }
 
         pane

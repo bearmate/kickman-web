@@ -10,6 +10,7 @@ name = "kicker-manager"
 path = "src/main.rs"
 
 [dependencies]
-iced = "0.3"
+fuzzy-matcher = "0.3"
+iced = { git = "https://github.com/iced-rs/iced", rev = "0e70b11" }
 kicker-database = { path = "../kicker-database", default-features = false, features = ["clubs", "manager"] }
 kicker-game = { path = "../kicker-game" }

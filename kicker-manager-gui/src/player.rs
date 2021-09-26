@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use iced::{button, Button, Length, Scrollable, Text};
+use fuzzy_matcher::skim::SkimMatcherV2;
+use fuzzy_matcher::FuzzyMatcher;
+use iced::{button, Button, Column, Length, Scrollable, Text};
 use kicker_database::Database;
 use kicker_game::{Player, Position};
 
@@ -49,8 +51,9 @@ impl PlayerData {
 }
 
 pub struct PlayerPaneData {
-    player: Vec<(button::State, Player)>,
+    player: Vec<(button::State, Player, String)>,
     data: Rc<PlayerData>,
+    matcher: SkimMatcherV2,
 }
 
 impl PlayerPaneData {
@@ -58,10 +61,11 @@ impl PlayerPaneData {
         PlayerPaneData {
             player: Vec::new(),
             data,
+            matcher: SkimMatcherV2::default().ignore_case().use_cache(true),
         }
     }
 
-    pub fn load(&mut self, position: Option<Position>, _filter: &str) {
+    pub fn load(&mut self, position: Option<Position>, name_filter: &str, first_name_filter: &str) {
         self.player.clear();
 
         if let Some(position) = position {
@@ -72,8 +76,18 @@ impl PlayerPaneData {
                 Position::Forward => &self.data.forward,
             };
 
-            for (p, _c) in player_list {
-                self.player.push((button::State::new(), p.clone()));
+            for (p, c) in player_list {
+                if matches!(
+                    self.matcher.fuzzy_match(p.last_name(), name_filter),
+                    Some(_)
+                ) && matches!(
+                    self.matcher
+                        .fuzzy_match(p.first_name().unwrap_or(""), first_name_filter),
+                    Some(_)
+                ) {
+                    self.player
+                        .push((button::State::new(), p.clone(), c.clone()));
+                }
             }
         }
     }
@@ -82,11 +96,17 @@ impl PlayerPaneData {
         &'a mut self,
         mut pane: Scrollable<'a, AppMessage>,
     ) -> Scrollable<'a, AppMessage> {
-        for (ref mut button, ref player) in &mut self.player {
-            let button = Button::new(button, Text::new(player.name()))
-                .padding(10)
-                .width(Length::Fill)
-                .on_press(AppMessage::UpdateSlot(player.clone()));
+        for (ref mut button, ref player, ref club) in &mut self.player {
+            let button = Button::new(
+                button,
+                Column::new()
+                    .padding(5)
+                    .push(Text::new(player.name()))
+                    .push(Text::new(club.to_string())),
+            )
+            .padding(10)
+            .width(Length::Fill)
+            .on_press(AppMessage::UpdateSlot(player.clone()));
             pane = pane.push(button);
         }
         pane
