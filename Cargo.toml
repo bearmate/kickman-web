@@ -9,5 +9,4 @@ members = [
     "kicker-scraper-cli",
     "kicker-server",
     "kicker-statistics",
-    "xtask",
 ]
