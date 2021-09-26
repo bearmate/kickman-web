@@ -29,7 +29,7 @@ use std::fs::create_dir;
 use std::path::{Path, PathBuf};
 
 use kicker_game::assessment::MatchdayAssessment;
-use kicker_game::manager::ManagerTeam;
+use kicker_game::manager::{LeagueAuthentification, ManagerTeam};
 use kicker_game::{Player, Season, SeasonMatchday, SeasonRound, Squad};
 use log::info;
 use thiserror::Error;
@@ -129,7 +129,7 @@ impl Database {
 #[cfg(feature = "manager")]
 impl Database {
     fn load_manager<P: AsRef<Path>>(path: P) -> Result<manager::ManagerList, DatabaseError> {
-        manager::ManagerList::init(path).map_err(|err| DatabaseError::from(ManagerError::from(err)))
+        manager::ManagerList::init(path).map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Returns an iterator over all leagues
@@ -150,6 +150,15 @@ impl Database {
     /// Returns true if a specific leage is contained
     pub fn contains_league(&self, league: &str) -> bool {
         self.manager.contains_league(league)
+    }
+
+    /// Returns league authentification
+    pub fn get_league_authentification(
+        &self,
+        league: &str,
+        season: Season,
+    ) -> Option<&LeagueAuthentification> {
+        self.manager.get_league_authentification(league, season)
     }
 
     /// Returns true if a specific manager is contained
@@ -179,7 +188,7 @@ impl Database {
     pub fn insert_league(&mut self, league: String) -> Result<(), DatabaseError> {
         self.manager
             .insert_league(league)
-            .map_err(|err| DatabaseError::from(ManagerError::from(err)))
+            .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Inserts a new manager
@@ -195,7 +204,7 @@ impl Database {
     ) -> Result<(), DatabaseError> {
         self.manager
             .insert_manager(league, season, round, manager, team)
-            .map_err(|err| DatabaseError::from(ManagerError::from(err)))
+            .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Removes a league
@@ -204,7 +213,7 @@ impl Database {
     pub fn remove_league(&mut self, league: &str) -> Result<(), DatabaseError> {
         self.manager
             .remove_league(league)
-            .map_err(|err| DatabaseError::from(ManagerError::from(err)))
+            .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Removes a manager
@@ -217,7 +226,7 @@ impl Database {
     ) -> Result<ManagerTeam, DatabaseError> {
         self.manager
             .remove_manager(league, season, round, manager)
-            .map_err(|err| DatabaseError::from(ManagerError::from(err)))
+            .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 }
 
@@ -271,8 +280,8 @@ pub enum DatabaseError {
     #[error("Error while handling club data")]
     ClubsError(#[from] ClubsError),
     #[cfg(feature = "manager")]
-    #[error("Error while handling manager data")]
-    ManagerError(#[from] ManagerError),
+    #[error("Error while handling league data")]
+    LeagueError(#[from] LeagueError),
     #[cfg(feature = "matches")]
     #[error("Error while handling matches data")]
     MatchesError(#[from] MatchesError),
@@ -292,12 +301,12 @@ pub enum ClubsError {
     RemoveError(#[from] clubs::RemoveClubError),
 }
 
-/// Error while handling manager data
+/// Error while handling league data
 #[cfg(feature = "manager")]
 #[derive(Error, Debug)]
-pub enum ManagerError {
-    #[error("Error while loading manager information")]
-    LoadError(#[from] manager::LoadManagerError),
+pub enum LeagueError {
+    #[error("Error while loading league information")]
+    LoadError(#[from] manager::LoadLeagueError),
     #[error("Error while inserting a new manager league")]
     InsertLeagueError(#[from] manager::InsertLeagueError),
     #[error("Error while removing a manager league")]

@@ -8,6 +8,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Player, Season, SeasonRound};
 
+/// Manager league authentification
+#[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone)]
+pub struct LeagueAuthentification {
+    pub username: String,
+    pub password: String,
+}
+
 /// A position within a manager team
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone, Copy)]
@@ -42,4 +50,5 @@ pub struct ManagerTeamSubstitutes {
 #[derive(Debug, Default)]
 pub struct ManagerLeague {
     pub managers: BTreeMap<(String, Season, SeasonRound), ManagerTeam>,
+    pub authentifications: BTreeMap<Season, LeagueAuthentification>,
 }

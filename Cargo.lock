@@ -2043,10 +2043,10 @@ dependencies = [
 name = "kicker-server"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "kicker-database",
  "kicker-game",
  "kicker-statistics",
- "once_cell",
  "rocket",
  "rocket_dyn_templates",
  "serde",

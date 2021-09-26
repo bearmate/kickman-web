@@ -1,5 +1,5 @@
 use kicker_game::manager::ManagerTeamPosition;
-use kicker_game::{Matchday, Position, SeasonMatchday};
+use kicker_game::{Matchday, Position, Season, SeasonMatchday};
 use kicker_statistics::{Error as StatsError, TeamStats};
 use rocket_dyn_templates::Template;
 use serde::{Deserialize, Serialize};
@@ -46,15 +46,16 @@ enum Mode {
 }
 
 impl Server {
-    pub fn manager(&self, manager: &str) -> Option<Template> {
-        let matchdays = self.matchdays().0;
-        let matchdays = matchday_template_context(&matchdays, manager, None);
+    pub fn manager(&self, league: String, season: Season, manager: String) -> Option<Template> {
+        let link_prefix = format!("/{}/{}", league, season);
 
-        let stats = match self.statistics().season_manager_stats(
-            self.season(),
-            "buli",
-            &manager.replace("_", " "),
-        ) {
+        let matchdays = self.matchdays(season);
+        let matchdays = matchday_template_context(&link_prefix, &matchdays, &manager, None);
+
+        let stats = match self
+            .statistics()
+            .season_manager_stats(season, &league, &manager)
+        {
             Err(StatsError::DatabaseError(err)) => panic!("Database error: {}", err),
             Err(
                 StatsError::LeagueNotFound(_)
@@ -73,7 +74,7 @@ impl Server {
         let player = player_template_context(stats);
 
         let manager = manager.to_string();
-        let back = "/".to_string();
+        let back = link_prefix;
 
         let context = ManagerTemplateContext {
             manager,
@@ -86,36 +87,41 @@ impl Server {
         Some(Template::render("manager", &context))
     }
 
-    pub fn manager_matchday(&self, manager: &str, matchday: u8) -> Option<Template> {
-        let matchday = Matchday::new(matchday)?;
-        let matchdays = self.matchdays().0;
-        let matchdays = matchday_template_context(&matchdays, manager, Some(matchday));
+    pub fn manager_matchday(
+        &self,
+        league: String,
+        season: Season,
+        manager: String,
+        matchday: Matchday,
+    ) -> Option<Template> {
+        let link_prefix = format!("/{}/{}", league, season);
 
-        let season_matchday = SeasonMatchday {
-            season: self.season(),
-            matchday,
-        };
-        let stats = match self.statistics().matchday_manager_stats(
-            &season_matchday,
-            "buli",
-            &manager.replace("_", " "),
-        ) {
-            Err(StatsError::DatabaseError(err)) => panic!("Database error: {}", err),
-            Err(
-                StatsError::LeagueNotFound(_)
-                | StatsError::ManagerNotFound(_, _, _, _)
-                | StatsError::MatchdayNotFound(_)
-                | StatsError::PlayerNotFound(_)
-                | StatsError::SeasonNotFound(_),
-            ) => return None,
-            Ok(stats) => stats,
-        };
+        let matchdays = self.matchdays(season);
+        let matchdays =
+            matchday_template_context(&link_prefix, &matchdays, &manager, Some(matchday));
+
+        let season_matchday = SeasonMatchday { season, matchday };
+        let stats =
+            match self
+                .statistics()
+                .matchday_manager_stats(&season_matchday, &league, &manager)
+            {
+                Err(StatsError::DatabaseError(err)) => panic!("Database error: {}", err),
+                Err(
+                    StatsError::LeagueNotFound(_)
+                    | StatsError::ManagerNotFound(_, _, _, _)
+                    | StatsError::MatchdayNotFound(_)
+                    | StatsError::PlayerNotFound(_)
+                    | StatsError::SeasonNotFound(_),
+                ) => return None,
+                Ok(stats) => stats,
+            };
 
         let points = stats.points;
         let player = player_template_context(stats);
 
         let manager = manager.to_string();
-        let back = format!("/{}", matchday);
+        let back = format!("{}/{}", link_prefix, matchday);
 
         let context = ManagerTemplateContext {
             manager,
@@ -130,18 +136,19 @@ impl Server {
 }
 
 fn matchday_template_context(
+    link_prefix: &str,
     matchdays: &[Matchday],
     manager: &str,
     selected: Option<Matchday>,
 ) -> Vec<MatchdayTemplateContext> {
     std::iter::once(MatchdayTemplateContext {
         text: format!("Saison ({} Spieltage)", matchdays.len()),
-        link: format!("/{}", manager.replace(" ", "_")),
+        link: format!("{}/{}", link_prefix, manager.replace(" ", "_")),
         selected: selected.is_none(),
     })
     .chain(matchdays.iter().map(|matchday| MatchdayTemplateContext {
         text: format!("{}. Spieltag", matchday),
-        link: format!("/{}/{}", manager.replace(" ", "_"), matchday),
+        link: format!("{}/{}/{}", link_prefix, manager.replace(" ", "_"), matchday),
         selected: matches!(selected, Some(md) if md == *matchday),
     }))
     .collect()

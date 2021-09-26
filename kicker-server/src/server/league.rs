@@ -1,4 +1,4 @@
-use kicker_game::{Matchday, SeasonMatchday};
+use kicker_game::{Matchday, Season, SeasonMatchday};
 use kicker_statistics::{Error as StatsError, LeagueStats};
 use rocket_dyn_templates::Template;
 use serde::{Deserialize, Serialize};
@@ -27,9 +27,9 @@ struct ManagerTemplateContext {
 }
 
 impl Server {
-    pub fn index(&self) -> Option<Template> {
-        let matchdays = self.matchdays().0;
-        let stats = match self.statistics().season_league_stats(self.season(), "buli") {
+    pub fn league(&self, league: String, season: Season) -> Option<Template> {
+        let matchdays = self.matchdays(season);
+        let stats = match self.statistics().season_league_stats(season, &league) {
             Err(StatsError::DatabaseError(err)) => panic!("Database error: {}", err),
             Err(
                 StatsError::LeagueNotFound(_)
@@ -41,21 +41,19 @@ impl Server {
             Ok(stats) => stats,
         };
 
-        let manager = manager_template_context(stats, None);
-        let matchdays = matchday_template_context(&matchdays, None);
+        let link_prefix = format!("/{}/{}", league, season);
+        let manager = manager_template_context(&link_prefix, stats, None);
+        let matchdays = matchday_template_context(&link_prefix, &matchdays, None);
         let context = LeagueTemplateContext { matchdays, manager };
 
         Some(Template::render("league", &context))
     }
 
-    pub fn matchday(&self, matchday: u8) -> Option<Template> {
-        let season = self.season();
-        let matchday = Matchday::new(matchday)?;
-
-        let matchdays = self.matchdays().0;
+    pub fn matchday(&self, league: String, season: Season, matchday: Matchday) -> Option<Template> {
+        let matchdays = self.matchdays(season);
         let stats = match self
             .statistics()
-            .matchday_league_stats(&SeasonMatchday { season, matchday }, "buli")
+            .matchday_league_stats(&SeasonMatchday { season, matchday }, &league)
         {
             Err(StatsError::DatabaseError(err)) => panic!("Database error: {}", err),
             Err(
@@ -68,8 +66,9 @@ impl Server {
             Ok(stats) => stats,
         };
 
-        let manager = manager_template_context(stats, Some(matchday));
-        let matchdays = matchday_template_context(&matchdays, Some(matchday));
+        let link_prefix = format!("/{}/{}", league, season);
+        let manager = manager_template_context(&link_prefix, stats, Some(matchday));
+        let matchdays = matchday_template_context(&link_prefix, &matchdays, Some(matchday));
         let context = LeagueTemplateContext { matchdays, manager };
 
         Some(Template::render("league", &context))
@@ -77,23 +76,25 @@ impl Server {
 }
 
 fn matchday_template_context(
+    link_prefix: &str,
     matchdays: &[Matchday],
     selected: Option<Matchday>,
 ) -> Vec<MatchdayTemplateContext> {
     std::iter::once(MatchdayTemplateContext {
         text: format!("Saison ({} Spieltage)", matchdays.len()),
-        link: "/".to_string(),
+        link: format!("{}/", link_prefix),
         selected: selected.is_none(),
     })
     .chain(matchdays.iter().map(|matchday| MatchdayTemplateContext {
         text: format!("{}. Spieltag", matchday),
-        link: format!("/{}", matchday),
+        link: format!("{}/{}", link_prefix, matchday),
         selected: matches!(selected, Some(md) if md == *matchday),
     }))
     .collect()
 }
 
 fn manager_template_context(
+    link_prefix: &str,
     stats: LeagueStats,
     selected: Option<Matchday>,
 ) -> Vec<ManagerTemplateContext> {
@@ -104,9 +105,10 @@ fn manager_template_context(
         .iter()
         .enumerate()
         .map(|(place, (manager, points))| {
-            let mut link = manager.replace(" ", "_");
-            if let Some(selected) = selected {
-                link = format!("{}/{}", link, selected);
+            let link = if let Some(selected) = selected {
+                format!("{}/{}/{}", link_prefix, manager.replace(" ", "_"), selected)
+            } else {
+                format!("{}/{}", link_prefix, manager.replace(" ", "_"))
             };
 
             ManagerTemplateContext {

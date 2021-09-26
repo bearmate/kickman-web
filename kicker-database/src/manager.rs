@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs::{create_dir, read_dir, remove_dir, remove_file, File};
 use std::path::{Path, PathBuf};
 
-use kicker_game::manager::{ManagerLeague, ManagerTeam};
+use kicker_game::manager::{LeagueAuthentification, ManagerLeague, ManagerTeam};
 use kicker_game::{Season, SeasonRound};
 use log::info;
 use thiserror::Error;
@@ -18,7 +18,7 @@ pub struct ManagerList {
 
 impl ManagerList {
     /// Loads manager from disk
-    pub fn init<P: AsRef<Path>>(path: P) -> Result<ManagerList, LoadManagerError> {
+    pub fn init<P: AsRef<Path>>(path: P) -> Result<ManagerList, LoadLeagueError> {
         let mut manager_list = ManagerList {
             empty: Default::default(),
             leagues: BTreeMap::new(),
@@ -36,12 +36,12 @@ impl ManagerList {
             let path = entry.path();
 
             if !path.is_dir() {
-                return Err(InvalidFileError::InvalidLeague(path).into());
+                return Err(LoadLeagueError::InvalidLeague(path));
             }
 
             let stem = match path.file_stem() {
                 Some(stem) => stem.to_string_lossy().into_owned(),
-                None => return Err(InvalidFileError::MissingFileStem(path).into()),
+                None => return Err(LoadLeagueError::MissingFileStem(path)),
             };
 
             let league_name = stem;
@@ -91,6 +91,18 @@ impl ManagerList {
     /// Returns true if the league is contained
     pub fn contains_league(&self, league: &str) -> bool {
         self.leagues.contains_key(league)
+    }
+
+    /// Returns league authentification
+    pub fn get_league_authentification(
+        &self,
+        league: &str,
+        season: Season,
+    ) -> Option<&LeagueAuthentification> {
+        self.leagues
+            .get(league)
+            .map(|league| league.authentifications.get(&season))
+            .flatten()
     }
 
     /// Returns true if a manager is contained
@@ -229,61 +241,88 @@ impl ManagerList {
         &mut self,
         name: String,
         path: P,
-    ) -> Result<(), LoadManagerError> {
+    ) -> Result<(), LoadLeagueError> {
         let mut league = ManagerLeague {
             managers: BTreeMap::new(),
+            authentifications: BTreeMap::new(),
         };
 
         for entry in read_dir(path)? {
             let entry = entry?;
             let path = entry.path();
 
-            if path.extension().map(|ext| ext != "json").unwrap_or(true) {
-                return Err(InvalidFileError::InvalidFileExt(path).into());
-            }
-
             let stem = match path.file_stem() {
                 Some(stem) => stem.to_string_lossy().into_owned(),
-                None => return Err(InvalidFileError::MissingFileStem(path).into()),
+                None => return Err(LoadLeagueError::MissingFileStem(path)),
             };
 
-            let mut parts = stem.split('_');
-            let manager = parts
-                .next()
-                .ok_or_else(|| InvalidFileError::MissingManagerName(path.clone()))?
-                .to_string();
-            let season: Season = parts
-                .next()
-                .ok_or_else(|| InvalidFileError::MissingSeason(path.clone()))?
-                .parse()
-                .map_err(|err| InvalidFileError::InvalidSeason(path.clone(), err))?;
-            let round: SeasonRound = parts
-                .next()
-                .ok_or_else(|| InvalidFileError::MissingSeasonRound(path.clone()))?
-                .parse()
-                .map_err(|err| InvalidFileError::InvalidSeasonRound(path.clone(), err))?;
-            if parts.next().is_some() {
-                return Err(InvalidFileError::InvalidFormat(path).into());
-            }
-
-            info!(
-                "Loading manager team {}/{} ({}/{}) from file {}",
-                name,
-                manager,
-                season,
-                round,
-                path.to_string_lossy()
-            );
-            let file = File::open(path)?;
-            let team: ManagerTeam = serde_json::from_reader(file)?;
-
-            assert!(league
-                .managers
-                .insert((manager, season, round), team)
-                .is_none());
+            match path.extension().map(|ext| ext.to_str()).flatten() {
+                Some("team") => Self::load_team(&mut league, stem, path)?,
+                Some("auth") => Self::load_auth(&mut league, stem, path)?,
+                _ => return Err(LoadLeagueError::InvalidFileExt(path)),
+            };
         }
 
         assert!(self.leagues.insert(name, league).is_none());
+        Ok(())
+    }
+
+    fn load_team(
+        league: &mut ManagerLeague,
+        name: String,
+        path: PathBuf,
+    ) -> Result<(), LoadManagerError> {
+        let mut parts = name.split('_');
+        let manager = parts
+            .next()
+            .ok_or_else(|| InvalidFileError::MissingManagerName(path.clone()))?
+            .to_string();
+        let season: Season = parts
+            .next()
+            .ok_or_else(|| InvalidFileError::MissingSeason(path.clone()))?
+            .parse()
+            .map_err(|err| InvalidFileError::InvalidSeason(path.clone(), err))?;
+        let round: SeasonRound = parts
+            .next()
+            .ok_or_else(|| InvalidFileError::MissingSeasonRound(path.clone()))?
+            .parse()
+            .map_err(|err| InvalidFileError::InvalidSeasonRound(path.clone(), err))?;
+        if parts.next().is_some() {
+            return Err(InvalidFileError::InvalidFormat(path).into());
+        }
+
+        info!(
+            "Loading manager team {} ({}/{}) from file {}",
+            manager,
+            season,
+            round,
+            path.to_string_lossy()
+        );
+        let file = File::open(path)?;
+        let team: ManagerTeam = serde_json::from_reader(file)?;
+
+        assert!(league
+            .managers
+            .insert((manager, season, round), team)
+            .is_none());
+
+        Ok(())
+    }
+
+    fn load_auth(
+        league: &mut ManagerLeague,
+        name: String,
+        path: PathBuf,
+    ) -> Result<(), LoadAuthentificationError> {
+        let season: Season = name
+            .parse()
+            .map_err(|err| InvalidFileError::InvalidSeason(path.clone(), err))?;
+
+        info!("Loading authentification file for season {}", season);
+        let file = File::open(path)?;
+        let auth: LeagueAuthentification = serde_json::from_reader(file)?;
+
+        assert!(league.authentifications.insert(season, auth).is_none());
         Ok(())
     }
 
@@ -301,9 +340,26 @@ impl ManagerList {
         manager: &str,
     ) -> PathBuf {
         let mut path = self.league_path(league);
-        path.push(format!("{}_{}_{}.json", manager, season, round));
+        path.push(format!("{}_{}_{}.team", manager, season, round));
         path
     }
+}
+
+/// Error while loading a league
+#[derive(Error, Debug)]
+pub enum LoadLeagueError {
+    #[error("Error while performing an IO operation")]
+    IoError(#[from] std::io::Error),
+    #[error("Missing file stem: {0}")]
+    MissingFileStem(PathBuf),
+    #[error("Invalid file extension: {0}")]
+    InvalidFileExt(PathBuf),
+    #[error("League file {0} is not a directory")]
+    InvalidLeague(PathBuf),
+    #[error("Error while loading a manager team")]
+    ManagerError(#[from] LoadManagerError),
+    #[error("Error while loading a league authentification")]
+    AuthError(#[from] LoadAuthentificationError),
 }
 
 /// Error while loading manager
@@ -317,11 +373,20 @@ pub enum LoadManagerError {
     ParseError(#[from] serde_json::Error),
 }
 
+/// Error while loading league authentification
+#[derive(Error, Debug)]
+pub enum LoadAuthentificationError {
+    #[error("Error while performing an IO operation")]
+    IoError(#[from] std::io::Error),
+    #[error("Invalid file in manager directory")]
+    InvalidFile(#[from] InvalidFileError),
+    #[error("Error while parsing a authentification file")]
+    ParseError(#[from] serde_json::Error),
+}
+
 /// Error signaling an invalid file in the clubs directory
 #[derive(Error, Debug)]
 pub enum InvalidFileError {
-    #[error("League file {0} is not a directory")]
-    InvalidLeague(PathBuf),
     #[error("Manager file {0} is missing a manager name")]
     MissingManagerName(PathBuf),
     #[error("Manager file {0} is missing a season")]
@@ -334,10 +399,6 @@ pub enum InvalidFileError {
     InvalidSeasonRound(PathBuf, #[source] kicker_game::ParseSeasonRoundError),
     #[error("Manager file {0} has invalid format")]
     InvalidFormat(PathBuf),
-    #[error("Invalid file extension: {0}")]
-    InvalidFileExt(PathBuf),
-    #[error("Missing file stem: {0}")]
-    MissingFileStem(PathBuf),
 }
 
 /// Error while inserting a new league
