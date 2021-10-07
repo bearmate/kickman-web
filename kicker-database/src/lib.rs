@@ -52,7 +52,6 @@ pub struct Database {
     manager: manager::ManagerList,
     #[cfg(feature = "matches")]
     matches: matches::MatchList,
-    directory: PathBuf,
 }
 
 impl Database {
@@ -80,7 +79,6 @@ impl Database {
             manager: Self::load_manager(Self::path(&directory, "manager"))?,
             #[cfg(feature = "matches")]
             matches: Self::load_matches(Self::path(&directory, "matches"))?,
-            directory,
         })
     }
 }
