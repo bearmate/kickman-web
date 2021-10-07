@@ -8,5 +8,6 @@ members = [
     "kicker-scraper",
     "kicker-scraper-cli",
     "kicker-server",
+    "kicker-server-api",
     "kicker-statistics",
 ]

@@ -2061,6 +2061,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kicker-server-api"
+version = "0.1.0"
+dependencies = [
+ "kicker-game",
+ "serde",
+]
+
+[[package]]
 name = "kicker-statistics"
 version = "0.1.0"
 dependencies = [
