@@ -26,7 +26,7 @@ pub enum ManagerTeamPosition {
 
 /// A team of players for a manager
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ManagerTeam {
     pub goalkeeper: Player,
     pub defender: [Player; 3],
@@ -37,7 +37,7 @@ pub struct ManagerTeam {
 
 /// Set of substitutes for a manager team
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ManagerTeamSubstitutes {
     pub goalkeeper: Player,
     pub defender: Player,
@@ -47,7 +47,7 @@ pub struct ManagerTeamSubstitutes {
 
 /// League of managers
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ManagerLeague {
     pub managers: BTreeMap<(String, Season, SeasonRound), ManagerTeam>,
     pub authentifications: BTreeMap<Season, LeagueAuthentification>,
