@@ -37,7 +37,8 @@ struct PlayerTemplateContext {
     yr_cards_short: String,
     red_cards_long: String,
     red_cards_short: String,
-    points: isize,
+    points_long: String,
+    points_short: String,
 }
 
 enum Mode {
@@ -190,7 +191,8 @@ fn player_template_context(stats: TeamStats) -> Vec<PlayerTemplateContext> {
                     entry.stats.pot_red_cards,
                     Mode::Short,
                 ),
-                points: entry.stats.points,
+                points_long: x_to_str(entry.stats.points, entry.stats.pot_points, Mode::Long),
+                points_short: x_to_str(entry.stats.points, entry.stats.pot_points, Mode::Short),
             }
         })
         .collect()
