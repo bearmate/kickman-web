@@ -7,6 +7,7 @@ use super::Server;
 
 #[derive(Debug, Deserialize, Serialize)]
 struct LeagueTemplateContext {
+    league: String,
     matchdays: Vec<MatchdayTemplateContext>,
     manager: Vec<ManagerTemplateContext>,
 }
@@ -44,7 +45,11 @@ impl Server {
         let link_prefix = format!("/{}/{}", league, season);
         let manager = manager_template_context(&link_prefix, stats, None);
         let matchdays = matchday_template_context(&link_prefix, &matchdays, None);
-        let context = LeagueTemplateContext { matchdays, manager };
+        let context = LeagueTemplateContext {
+            league,
+            matchdays,
+            manager,
+        };
 
         Some(Template::render("league", &context))
     }
@@ -69,7 +74,11 @@ impl Server {
         let link_prefix = format!("/{}/{}", league, season);
         let manager = manager_template_context(&link_prefix, stats, Some(matchday));
         let matchdays = matchday_template_context(&link_prefix, &matchdays, Some(matchday));
-        let context = LeagueTemplateContext { matchdays, manager };
+        let context = LeagueTemplateContext {
+            league,
+            matchdays,
+            manager,
+        };
 
         Some(Template::render("league", &context))
     }
