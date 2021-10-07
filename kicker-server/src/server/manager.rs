@@ -1,5 +1,5 @@
 use kicker_game::manager::ManagerTeamPosition;
-use kicker_game::{Matchday, Position, Season, SeasonMatchday};
+use kicker_game::{Matchday, Position, Season, SeasonMatchday, SeasonRound};
 use kicker_statistics::{Error as StatsError, TeamStats};
 use rocket_dyn_templates::Template;
 use serde::{Deserialize, Serialize};
@@ -10,9 +10,17 @@ use super::Server;
 struct ManagerTemplateContext {
     manager: String,
     matchdays: Vec<MatchdayTemplateContext>,
-    player: Vec<PlayerTemplateContext>,
+    round: SeasonRoundManagerTemplateContext,
+    other_round: Option<SeasonRoundManagerTemplateContext>,
     points: isize,
     back: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct SeasonRoundManagerTemplateContext {
+    title: String,
+    player: Vec<PlayerTemplateContext>,
+    points: isize,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -68,19 +76,35 @@ impl Server {
             Ok(stats) => stats,
         };
 
-        // TODO: evaluate team in second round
-        let stats = stats.first_round;
+        let first_round = SeasonRoundManagerTemplateContext {
+            title: "Hinrunde".to_string(),
+            points: stats.first_round.points,
+            player: player_template_context(stats.first_round),
+        };
+        let second_round =
+            stats
+                .second_round
+                .map(|second_round| SeasonRoundManagerTemplateContext {
+                    title: "Rückrunde".to_string(),
+                    points: second_round.points,
+                    player: player_template_context(second_round),
+                });
 
-        let points = stats.points;
-        let player = player_template_context(stats);
+        let (round, other_round) = if let Some(second_round) = second_round {
+            (second_round, Some(first_round))
+        } else {
+            (first_round, None)
+        };
 
         let manager = manager.to_string();
         let back = link_prefix;
+        let points = stats.points;
 
         let context = ManagerTemplateContext {
-            manager,
+            manager: manager.to_string(),
             matchdays,
-            player,
+            round,
+            other_round,
             points,
             back,
         };
@@ -118,16 +142,26 @@ impl Server {
                 Ok(stats) => stats,
             };
 
-        let points = stats.points;
-        let player = player_template_context(stats);
+        let round_title = match matchday.season_round() {
+            SeasonRound::First => "Hinrunde".to_string(),
+            SeasonRound::Second => "Rückrunde".to_string(),
+        };
 
+        let round = SeasonRoundManagerTemplateContext {
+            title: round_title,
+            points: stats.points,
+            player: player_template_context(stats),
+        };
+
+        let points = round.points;
         let manager = manager.to_string();
         let back = format!("{}/{}", link_prefix, matchday);
 
         let context = ManagerTemplateContext {
             manager,
             matchdays,
-            player,
+            round,
+            other_round: None,
             points,
             back,
         };

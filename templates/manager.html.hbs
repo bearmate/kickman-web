@@ -131,6 +131,15 @@
             {{/each}}
         </select>
 
+        <!-- Main/Current Round -->
+
+        {{#if other_round}}
+        <p>Gesamtpunkte: {{points}}</p>
+
+        <h2>{{round.title}}</h2>
+        {{/if}}
+
+        {{#with round}}
         <table class="manager-squad full">
             <thead>
                 <tr>
@@ -218,6 +227,101 @@
                 </tr>
             </tfoot>
         </table>
+        {{/with}}
+
+        <!-- Other Round -->
+
+        {{#with other_round}}
+        <h2>{{title}}</h2>
+
+        <table class="manager-squad full">
+            <thead>
+                <tr>
+                    <th>Spieler</th>
+                    <th>Position</th>
+                    <th>Verein</th>
+                    <th>Note</th>
+                    <th>Spiele</th>
+                    <th>Tore</th>
+                    <th>Gelb-Rot</th>
+                    <th>Rot</th>
+                    <th>Punkte</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#each player}}
+                <tr>
+                    <td data-label="" class="player">{{full_name}}</td>
+                    <td data-label="Position" class="entry">{{position_long}}</td>
+                    <td data-label="Verein" class="entry">{{club}}</td>
+                    <td data-label="Note" class="entry">{{grade}}</td>
+                    <td data-label="Spiele" class="entry">{{games}}</td>
+                    <td data-label="Tore" class="entry">{{goals_long}}</td>
+                    <td data-label="Gelb-Rot" class="entry">{{yr_cards_long}}</td>
+                    <td data-label="Rot" class="entry">{{red_cards_long}}</td>
+                    <td data-label="Punkte" class="entry">{{points_long}}</td>
+                </tr>
+                {{/each}}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td class="entry">{{points}}</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <table class="manager-squad short">
+            <thead>
+                <tr>
+                    <th>Spieler</th>
+                    <th>Pos</th>
+                    <th>Verein</th>
+                    <th>Note</th>
+                    <th>Sp.</th>
+                    <th>Tore</th>
+                    <th>GR</th>
+                    <th>R</th>
+                    <th>Pkt</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#each player}}
+                <tr>
+                    <td class="player">{{last_name}}</td>
+                    <td class="entry">{{position_short}}</td>
+                    <td class="entry">{{club}}</td>
+                    <td class="entry">{{grade}}</td>
+                    <td class="entry">{{games}}</td>
+                    <td class="entry">{{goals_short}}</td>
+                    <td class="entry">{{yr_cards_short}}</td>
+                    <td class="entry">{{red_cards_short}}</td>
+                    <td class="entry">{{points_short}}</td>
+                </tr>
+                {{/each}}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                    <td>{{points}}</td>
+                </tr>
+            </tfoot>
+        </table>
+        {{/with}}
 
         <a href="{{back}}">Zurück</a>
 
