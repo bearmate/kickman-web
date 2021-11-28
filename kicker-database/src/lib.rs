@@ -159,6 +159,18 @@ impl Database {
         self.manager.get_league_authentification(league, season)
     }
 
+    /// Sets the authentification for a league
+    pub fn set_league_authentification(
+        &mut self,
+        league: String,
+        season: Season,
+        auth: LeagueAuthentification,
+    ) -> Result<(), DatabaseError> {
+        self.manager
+            .set_league_authentification(league, season, auth)
+            .map_err(|err| DatabaseError::from(LeagueError::from(err)))
+    }
+
     /// Returns true if a specific manager is contained
     pub fn contains_manager(
         &self,
@@ -305,6 +317,8 @@ pub enum ClubsError {
 pub enum LeagueError {
     #[error("Error while loading league information")]
     LoadError(#[from] manager::LoadLeagueError),
+    #[error("Error while setting a league authentification")]
+    SetAuthentificationError(#[from] manager::SetAuthentificationError),
     #[error("Error while inserting a new manager league")]
     InsertLeagueError(#[from] manager::InsertLeagueError),
     #[error("Error while removing a manager league")]

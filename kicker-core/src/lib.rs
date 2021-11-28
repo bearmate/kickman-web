@@ -26,7 +26,7 @@ use thiserror::Error;
 /// multiple players with the exactly same names need to be distinguished from
 /// each other.
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Hash)]
 pub struct Player {
     last_name: String,
     first_name: Option<String>,
@@ -124,7 +124,7 @@ pub enum ParsePlayerError {
 /// |  5.5  |      2 |
 /// |  6.0  |      1 |
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
 pub struct Grade {
     points: u8,
 }
@@ -494,7 +494,7 @@ pub enum ParseSeasonMatchdayError {
 ///
 /// Collection of all players of a club.
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash)]
 pub struct Squad {
     goalkeeper: Vec<Player>,
     defender: Vec<Player>,

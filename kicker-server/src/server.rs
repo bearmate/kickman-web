@@ -2,7 +2,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use kicker_database::Database;
-use kicker_game::{Matchday, Season};
+use kicker_game::{Matchday, Season, SeasonRound};
+use kicker_server_api::{
+    AddAuthentificationRequest, AddLeagueRequest, AddManagerRequest, AddMatchdayRequest,
+    GetIndexResponse, GetManagerResponse, GetMatchdayResponse, RemoveLeagueRequest,
+    RemoveManagerRequest, RemoveMatchdayRequest,
+};
 use kicker_statistics::StatsProvider;
 use rocket::form::Form;
 use rocket::http::CookieJar;
@@ -10,8 +15,10 @@ use rocket::request::FlashMessage;
 use rocket::response::{Flash, Redirect};
 use rocket_dyn_templates::Template;
 
-pub use self::login::{Access, Login};
+pub use self::api::ApiError;
+pub use self::login::{Access, AdminAccess, Login};
 
+mod api;
 mod league;
 mod login;
 mod manager;
@@ -83,6 +90,28 @@ impl Server {
     ) -> Option<Template> {
         self.manager_matchday(league, season, manager, matchday)
     }
+
+    pub fn api_get_index(&self, season: Season) -> Option<GetIndexResponse> {
+        Some(self.api_index(season))
+    }
+
+    pub fn api_get_manager(
+        &self,
+        league: &str,
+        season: Season,
+        round: SeasonRound,
+        manager: &str,
+    ) -> Option<GetManagerResponse> {
+        self.api_manager(league, season, round, manager)
+    }
+
+    pub fn api_get_matchday(
+        &self,
+        season: Season,
+        matchday: Matchday,
+    ) -> Option<GetMatchdayResponse> {
+        self.api_matchday(season, matchday)
+    }
 }
 
 /// post routes of the server
@@ -95,5 +124,66 @@ impl Server {
         login: Form<Login>,
     ) -> Result<Redirect, Flash<Redirect>> {
         self.do_login(league, season, cookies, login)
+    }
+
+    pub fn api_post_league(&self, league: &AddLeagueRequest) -> Result<(), ApiError> {
+        self.api_add_league(&league.league)
+    }
+
+    pub fn api_post_authentification(
+        &self,
+        auth: &AddAuthentificationRequest,
+    ) -> Result<(), ApiError> {
+        let AddAuthentificationRequest {
+            league,
+            season,
+            username,
+            password,
+        } = auth;
+
+        self.api_add_authentification(league, season, username, password)
+    }
+
+    pub fn api_post_manager(&self, manager: &AddManagerRequest) -> Result<(), ApiError> {
+        let AddManagerRequest {
+            league,
+            season,
+            round,
+            manager,
+            team,
+        } = manager;
+
+        self.api_add_manager(league, season, round, manager, team)
+    }
+
+    pub fn api_post_matchday(&self, matchday: &AddMatchdayRequest) -> Result<(), ApiError> {
+        let AddMatchdayRequest {
+            matchday,
+            assessment,
+        } = matchday;
+
+        self.api_add_matchday(matchday, assessment)
+    }
+}
+
+/// delete routes of the server
+impl Server {
+    pub fn api_delete_league(&self, league: &RemoveLeagueRequest) -> Result<(), ApiError> {
+        self.api_remove_league(&league.league)
+    }
+
+    pub fn api_delete_manager(&self, manager: &RemoveManagerRequest) -> Result<(), ApiError> {
+        let RemoveManagerRequest {
+            league,
+            season,
+            round,
+            manager,
+        } = manager;
+
+        self.api_remove_manager(league, season, round, manager)
+    }
+
+    pub fn api_delete_matchday(&self, matchday: &RemoveMatchdayRequest) -> Result<(), ApiError> {
+        self.api_remove_matchday(&matchday.matchday)
     }
 }

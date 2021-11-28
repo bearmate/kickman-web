@@ -10,7 +10,7 @@ use crate::{Grade, Player};
 
 /// Assessment for a single player
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub struct PlayerAssessment {
     pub grade: Option<Grade>,
     pub goals: usize,
@@ -20,7 +20,7 @@ pub struct PlayerAssessment {
 
 /// Assessment for a complete matchday
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub struct MatchdayAssessment {
     assessments: BTreeMap<Player, PlayerAssessment>,
 }

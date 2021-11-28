@@ -1978,6 +1978,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "kicker-admin"
+version = "0.1.0"
+dependencies = [
+ "kicker-game",
+ "kicker-server-api",
+ "reqwest",
+ "serde",
+]
+
+[[package]]
+name = "kicker-admin-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kicker-admin",
+ "kicker-database",
+ "kicker-game",
+ "serde",
+ "structopt",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kicker-core"
 version = "0.1.0"
 dependencies = [
@@ -2052,8 +2076,10 @@ name = "kicker-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "kicker-database",
  "kicker-game",
+ "kicker-server-api",
  "kicker-statistics",
  "rocket",
  "rocket_dyn_templates",
@@ -3194,6 +3220,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "serde",
+ "serde_json",
  "serde_urlencoded",
  "tokio",
  "tokio-native-tls",
@@ -3231,6 +3258,7 @@ dependencies = [
  "rocket_codegen",
  "rocket_http",
  "serde",
+ "serde_json",
  "state",
  "tempfile",
  "time 0.2.27",
@@ -3582,9 +3610,9 @@ checksum = "6bf34684c5767b87de9119790e92e9a1d60056be2ceeaf16a8e6ef13082aeab1"
 
 [[package]]
 name = "smallvec"
-version = "1.6.1"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e"
+checksum = "1ecab6c735a6bb4139c0caafd0cc3635748bbb3acf4550e8138122099251f309"
 
 [[package]]
 name = "smithay-client-toolkit"

@@ -1,5 +1,7 @@
 [workspace]
 members = [
+    "kicker-admin",
+    "kicker-admin-cli",
     "kicker-core",
     "kicker-database",
     "kicker-game",

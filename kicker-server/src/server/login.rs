@@ -74,10 +74,65 @@ impl std::ops::AddAssign for Access {
     }
 }
 
+pub struct AdminAccess;
+
+#[rocket::async_trait]
+impl<'a> FromRequest<'a> for AdminAccess {
+    type Error = super::api::ApiError;
+
+    async fn from_request(
+        request: &'a rocket::Request<'_>,
+    ) -> rocket::request::Outcome<Self, Self::Error> {
+        let server = request
+            .rocket()
+            .state::<Server>()
+            .expect("No access to server");
+
+        server
+            .admin_access_from_request(request)
+            .into_outcome(rocket::http::Status::Unauthorized)
+    }
+}
+
 #[derive(FromForm)]
 pub struct Login<'a> {
     username: &'a str,
     password: &'a str,
+}
+
+/// helper functions
+impl Server {
+    fn admin_authentification(&self) -> String {
+        // TODO: get username/password from database
+        let username = "[REDACTED]";
+        let password = "[REDACTED]";
+
+        let expected = format!("{}:{}", username, password);
+        let expected = expected.as_bytes();
+        let expected = base64::encode(expected);
+
+        let expected = format!("Basic {}", expected);
+
+        expected
+    }
+
+    fn admin_access_from_request<'a>(
+        &self,
+        request: &'a rocket::Request<'_>,
+    ) -> Result<AdminAccess, super::api::ApiError> {
+        let auth = request
+            .headers()
+            .get_one("Authorization")
+            .ok_or(super::api::ApiError::MissingAuthentification)?;
+
+        let expected = self.admin_authentification();
+
+        if expected == auth {
+            Ok(AdminAccess)
+        } else {
+            Err(super::api::ApiError::InvalidAuthentification)
+        }
+    }
 }
 
 /// get routes

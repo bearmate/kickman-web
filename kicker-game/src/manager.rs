@@ -26,7 +26,7 @@ pub enum ManagerTeamPosition {
 
 /// A team of players for a manager
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash)]
 pub struct ManagerTeam {
     pub goalkeeper: Player,
     pub defender: [Player; 3],
@@ -37,7 +37,7 @@ pub struct ManagerTeam {
 
 /// Set of substitutes for a manager team
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash)]
 pub struct ManagerTeamSubstitutes {
     pub goalkeeper: Player,
     pub defender: Player,

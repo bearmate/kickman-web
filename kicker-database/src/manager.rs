@@ -105,6 +105,32 @@ impl ManagerList {
             .flatten()
     }
 
+    /// Sets the authentification for a league
+    pub fn set_league_authentification(
+        &mut self,
+        league_name: String,
+        season: Season,
+        auth: LeagueAuthentification,
+    ) -> Result<(), SetAuthentificationError> {
+        let path = self.auth_path(&league_name, season);
+
+        if let Some(league) = self.leagues.get_mut(&league_name) {
+            if league.authentifications.contains_key(&season) {
+                return Err(SetAuthentificationError::ExistsAlready(league_name));
+            }
+
+            info!("Creating authentification file {}", path.to_string_lossy());
+            let file = File::create(path)?;
+            serde_json::to_writer_pretty(file, &auth)?;
+
+            info!("Inserting authentification for {}/{}", league_name, season);
+            assert!(league.authentifications.insert(season, auth).is_none());
+            Ok(())
+        } else {
+            Err(SetAuthentificationError::LeagueNotFound(league_name))
+        }
+    }
+
     /// Returns true if a manager is contained
     pub fn contains_manager(
         &self,
@@ -343,6 +369,12 @@ impl ManagerList {
         path.push(format!("{}_{}_{}.team", manager, season, round));
         path
     }
+
+    fn auth_path(&self, league: &str, season: Season) -> PathBuf {
+        let mut path = self.league_path(league);
+        path.push(format!("{}.auth", season));
+        path
+    }
 }
 
 /// Error while loading a league
@@ -410,6 +442,19 @@ pub enum InsertLeagueError {
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]
     IoError(#[from] std::io::Error),
+}
+
+/// Error while setting a league authentification
+#[derive(Error, Debug)]
+pub enum SetAuthentificationError {
+    #[error("League {0} did not exist")]
+    LeagueNotFound(String),
+    #[error("Authentification for league {0} already exists")]
+    ExistsAlready(String),
+    #[error("Error while performing an IO operation")]
+    IoError(#[from] std::io::Error),
+    #[error("Error while serializing authentification")]
+    SerializeError(#[from] serde_json::Error),
 }
 
 /// Error while removing a league

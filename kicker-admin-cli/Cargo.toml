@@ -1,0 +1,19 @@
+[package]
+name = "kicker-admin-cli"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+[[bin]]
+name = "kicker-admin"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+structopt = { version = "0.3", default-features = false }
+tokio = { version = "1.0", features = ["full"] }
+toml = "0.5"
+kicker-admin = { path = "../kicker-admin" }
+kicker-database = { path = "../kicker-database" }
+kicker-game = { path = "../kicker-game" }

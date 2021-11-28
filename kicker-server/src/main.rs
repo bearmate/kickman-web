@@ -3,9 +3,10 @@ use rocket::form::Form;
 use rocket::http::CookieJar;
 use rocket::request::FlashMessage;
 use rocket::response::{Flash, Redirect};
+use rocket::serde::json::Json;
 use rocket::{uri, State};
 use rocket_dyn_templates::Template;
-use server::{Access, Login, Server};
+use server::{Access, AdminAccess, Login, Server};
 
 #[macro_use]
 extern crate rocket;
@@ -47,6 +48,16 @@ fn rocket() -> _ {
                 get_league_season_manager,
                 get_league_season_manager_matchday,
                 post_login,
+                api::get_index,
+                api::get_manager,
+                api::get_matchday,
+                api::post_league,
+                api::post_authentification,
+                api::post_manager,
+                api::post_matchday,
+                api::delete_league,
+                api::delete_manager,
+                api::delete_matchday,
             ],
         )
 }
@@ -192,4 +203,135 @@ fn post_login(
     let season = season.parse().ok()?;
 
     Some(server.post_login(league, season, cookies, login))
+}
+
+mod api {
+    use kicker_game::{Matchday, SeasonRound};
+    use kicker_server_api::{
+        AddAuthentificationRequest, AddLeagueRequest, AddManagerRequest, AddMatchdayRequest,
+        GetIndexResponse, GetManagerResponse, GetMatchdayResponse, RemoveLeagueRequest,
+        RemoveManagerRequest, RemoveMatchdayRequest,
+    };
+
+    use super::*;
+
+    #[get("/api/index/<season>")]
+    pub fn get_index(
+        server: &State<Server>,
+        season: &str,
+        _access: AdminAccess,
+    ) -> Option<Json<GetIndexResponse>> {
+        let season = season.parse().ok()?;
+
+        server.api_get_index(season).map(|response| response.into())
+    }
+
+    #[get("/api/manager/<league>/<season>/<round>/<manager>")]
+    pub fn get_manager(
+        server: &State<Server>,
+        league: &str,
+        season: &str,
+        round: &str,
+        manager: &str,
+        _access: AdminAccess,
+    ) -> Option<Json<GetManagerResponse>> {
+        let season: Season = season.parse().ok()?;
+        let round: SeasonRound = round.parse().ok()?;
+
+        server
+            .api_get_manager(league, season, round, manager)
+            .map(|response| response.into())
+    }
+
+    #[get("/api/matchday/<season>/<matchday>")]
+    pub fn get_matchday(
+        server: &State<Server>,
+        season: &str,
+        matchday: &str,
+        _access: AdminAccess,
+    ) -> Option<Json<GetMatchdayResponse>> {
+        let season: Season = season.parse().ok()?;
+        let matchday: Matchday = matchday.parse().ok()?;
+
+        server
+            .api_get_matchday(season, matchday)
+            .map(|response| response.into())
+    }
+
+    #[post("/api/league", data = "<league>")]
+    pub fn post_league(
+        server: &State<Server>,
+        league: Json<AddLeagueRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_post_league(&*league)
+            .map_err(|err| err.to_string())
+    }
+
+    #[post("/api/auth", data = "<auth>")]
+    pub fn post_authentification(
+        server: &State<Server>,
+        auth: Json<AddAuthentificationRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_post_authentification(&*auth)
+            .map_err(|err| err.to_string())
+    }
+
+    #[post("/api/manager", data = "<manager>")]
+    pub fn post_manager(
+        server: &State<Server>,
+        manager: Json<AddManagerRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_post_manager(&*manager)
+            .map_err(|err| err.to_string())
+    }
+
+    #[post("/api/matchday", data = "<matchday>")]
+    pub fn post_matchday(
+        server: &State<Server>,
+        matchday: Json<AddMatchdayRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_post_matchday(&*matchday)
+            .map_err(|err| err.to_string())
+    }
+
+    #[delete("/api/league", data = "<league>")]
+    pub fn delete_league(
+        server: &State<Server>,
+        league: Json<RemoveLeagueRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_delete_league(&*league)
+            .map_err(|err| err.to_string())
+    }
+
+    #[delete("/api/manager", data = "<manager>")]
+    pub fn delete_manager(
+        server: &State<Server>,
+        manager: Json<RemoveManagerRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_delete_manager(&*manager)
+            .map_err(|err| err.to_string())
+    }
+
+    #[delete("/api/matchday", data = "<matchday>")]
+    pub fn delete_matchday(
+        server: &State<Server>,
+        matchday: Json<RemoveMatchdayRequest>,
+        _access: AdminAccess,
+    ) -> Result<(), String> {
+        server
+            .api_delete_matchday(&*matchday)
+            .map_err(|err| err.to_string())
+    }
 }
