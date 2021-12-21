@@ -5,11 +5,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 use kicker_admin::*;
 use kicker_database::Database;
-use kicker_game::{Matchday, Season, SeasonMatchday, SeasonRound};
+use kicker_game::{Season, SeasonMatchday, SeasonRound};
 use serde::{Deserialize, Serialize};
 use structopt::StructOpt;
-
-mod database;
 
 #[derive(Serialize, Deserialize)]
 struct Config {
@@ -78,20 +76,10 @@ struct IndexOpt {
 }
 
 #[derive(StructOpt)]
-enum MatchdayOpt {
-    SeasonMatchday {
-        /// Season and matchday
-        #[structopt()]
-        matchday: SeasonMatchday,
-    },
-    SeasonAndMatchday {
-        /// Season of the matchday
-        #[structopt(long)]
-        season: Season,
-        /// Matchday
-        #[structopt()]
-        matchday: Matchday,
-    },
+struct MatchdayOpt {
+    /// Season matchday
+    #[structopt()]
+    matchday: SeasonMatchday,
 }
 
 #[derive(StructOpt)]
@@ -252,10 +240,7 @@ async fn cmd_add_matchday(opt: MatchdayOpt, config: &Config, database: Database)
         password,
     } = config;
 
-    let matchday = match opt {
-        MatchdayOpt::SeasonMatchday { matchday } => matchday,
-        MatchdayOpt::SeasonAndMatchday { season, matchday } => SeasonMatchday { season, matchday },
-    };
+    let MatchdayOpt { matchday } = opt;
 
     println!("Loading assessment for matchday {} from database", matchday);
     let assessment = database
@@ -373,10 +358,7 @@ async fn cmd_remove_matchday(opt: MatchdayOpt, config: &Config, _: Database) -> 
         password,
     } = config;
 
-    let matchday = match opt {
-        MatchdayOpt::SeasonMatchday { matchday } => matchday,
-        MatchdayOpt::SeasonAndMatchday { season, matchday } => SeasonMatchday { season, matchday },
-    };
+    let MatchdayOpt { matchday } = opt;
 
     println!(
         "Removing matchday assessment for matchday {} from server database",

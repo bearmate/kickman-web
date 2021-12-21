@@ -1985,6 +1985,7 @@ dependencies = [
  "kicker-server-api",
  "reqwest",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

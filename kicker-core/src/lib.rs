@@ -78,8 +78,9 @@ impl FromStr for Player {
         let last_name = parts
             .next()
             .ok_or(ParsePlayerError::MissingName)?
+            .trim()
             .to_string();
-        let first_name = parts.next().map(|s| s.to_string());
+        let first_name = parts.next().map(|s| s.trim().to_string());
 
         if parts.next().is_some() {
             Err(ParsePlayerError::TooManyParts(s.to_string()))
