@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::fs::{create_dir, read_dir, remove_dir, remove_dir_all, remove_file, File};
+use std::fs::{
+    create_dir, create_dir_all, read_dir, remove_dir, remove_dir_all, remove_file, File,
+};
 use std::path::{Path, PathBuf};
 
 use kicker_game::manager::{LeagueAuthentification, ManagerLeague, ManagerTeam};
@@ -289,7 +291,7 @@ impl ManagerList {
         }
 
         info!("Creating league directory {}", path.to_string_lossy());
-        create_dir(path)?;
+        create_dir_all(path)?;
 
         info!("Inserting new league: {}", league);
         leagues.insert(league, Default::default());
