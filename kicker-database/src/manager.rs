@@ -333,6 +333,7 @@ impl ManagerList {
         name: String,
         team: ManagerTeam,
     ) -> Result<(), InsertManagerError> {
+        let round_path = self.round_path(season, league_name, round);
         let path = self.manager_path(season, league_name, round, &name);
 
         if let Some(leagues) = self.leagues.get_mut(&season) {
@@ -346,6 +347,10 @@ impl ManagerList {
                         round,
                         name.to_string(),
                     ));
+                }
+
+                if !round_path.exists() {
+                    create_dir(round_path)?;
                 }
 
                 info!("Creating manager file {}", path.to_string_lossy());
@@ -403,6 +408,12 @@ impl ManagerList {
         path
     }
 
+    fn round_path(&self, season: Season, league: &str, round: SeasonRound) -> PathBuf {
+        let mut path = self.league_path(season, league);
+        path.push(round.to_string());
+        path
+    }
+
     fn manager_path(
         &self,
         season: Season,
@@ -410,8 +421,7 @@ impl ManagerList {
         round: SeasonRound,
         manager: &str,
     ) -> PathBuf {
-        let mut path = self.league_path(season, league);
-        path.push(round.to_string());
+        let mut path = self.round_path(season, league, round);
         path.push(format!("{}.json", manager));
         path
     }
