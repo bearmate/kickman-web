@@ -9,7 +9,8 @@
 //! deserialization for some types.
 
 use std::fmt::{self, Debug};
-use std::num::{NonZeroU8, NonZeroUsize, ParseFloatError, ParseIntError};
+use std::hash::{Hash, Hasher};
+use std::num::{NonZeroU32, NonZeroU8, ParseFloatError, ParseIntError};
 use std::str::FromStr;
 
 use chrono::Datelike;
@@ -26,10 +27,16 @@ use thiserror::Error;
 /// multiple players with the exactly same names need to be distinguished from
 /// each other.
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Hash)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 pub struct Player {
     last_name: String,
     first_name: Option<String>,
+}
+
+impl Hash for Player {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.name().hash(state)
+    }
 }
 
 impl Player {
@@ -125,9 +132,15 @@ pub enum ParsePlayerError {
 /// |  5.5  |      2 |
 /// |  6.0  |      1 |
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub struct Grade {
     points: u8,
+}
+
+impl Hash for Grade {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.points.hash(state)
+    }
 }
 
 impl Grade {
@@ -253,20 +266,20 @@ pub enum ParsePositionError {
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Season {
-    year: NonZeroUsize,
+    year: NonZeroU32,
 }
 
 impl Season {
     /// Creates a new ``Season`` object given the starting year of it
     ///
     /// Returns ``None`` if the provided year is 0.
-    pub fn new(year: usize) -> Option<Season> {
-        let year = NonZeroUsize::new(year)?;
+    pub fn new(year: u32) -> Option<Season> {
+        let year = NonZeroU32::new(year)?;
         Some(Season { year })
     }
 
     /// Returns the two years where the season takes place
-    pub fn year(&self) -> (usize, usize) {
+    pub fn year(&self) -> (u32, u32) {
         let year = self.year.into();
         (year, year + 1)
     }
@@ -276,7 +289,7 @@ impl Season {
     /// The breaking point between the seasons is the between june and july.
     pub fn current() -> Season {
         let dt = chrono::Local::now();
-        let year = dt.year() as usize;
+        let year = dt.year() as u32;
         let year = match SeasonRound::from_date_time(dt) {
             SeasonRound::First => year,
             SeasonRound::Second => year - 1,
@@ -325,7 +338,7 @@ pub enum ParseSeasonError {
     #[error("Invalid year number")]
     InvalidYear(#[from] ParseIntError),
     #[error("Year numbers of season are inconsistent")]
-    InconsistentYears(usize, usize),
+    InconsistentYears(u32, u32),
     #[error("Invalid season year format")]
     InvalidFormat(String),
     #[error("Invalid season year zero")]
@@ -495,12 +508,29 @@ pub enum ParseSeasonMatchdayError {
 ///
 /// Collection of all players of a club.
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, Hash)]
+#[derive(Debug, Clone)]
 pub struct Squad {
     goalkeeper: Vec<Player>,
     defender: Vec<Player>,
     midfielder: Vec<Player>,
     forward: Vec<Player>,
+}
+
+impl Hash for Squad {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for goalkeeper in &self.goalkeeper {
+            goalkeeper.hash(state);
+        }
+        for defender in &self.defender {
+            defender.hash(state);
+        }
+        for midfielder in &self.midfielder {
+            midfielder.hash(state);
+        }
+        for forward in &self.forward {
+            forward.hash(state);
+        }
+    }
 }
 
 impl Squad {

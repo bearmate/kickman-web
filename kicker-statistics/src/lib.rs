@@ -93,9 +93,9 @@ impl PlayerStats {
         let mut stats = PlayerStats::default();
 
         if let Some(assessment) = assessment {
-            stats.pot_goals = assessment.goals;
-            stats.pot_yr_cards = assessment.yr_cards;
-            stats.pot_red_cards = assessment.red_cards;
+            stats.pot_goals = assessment.goals as usize;
+            stats.pot_yr_cards = assessment.yr_cards as usize;
+            stats.pot_red_cards = assessment.red_cards as usize;
 
             if let Some(grade) = &assessment.grade {
                 stats.games = 1;
@@ -461,15 +461,16 @@ impl<'a> LockedStatsProvider<'a> {
         league: &str,
         manager: &str,
     ) -> Result<TeamStats> {
-        if !self.database.contains_league(league) {
+        let season = matchday.season;
+        let round = matchday.matchday.season_round();
+
+        if !self.database.contains_league(season, league) {
             return Err(Error::LeagueNotFound(league.to_string()));
         }
 
-        let season = matchday.season;
-        let round = matchday.matchday.season_round();
         let team = self
             .database
-            .get_manager(league, season, round, manager)
+            .get_manager(season, league, round, manager)
             .ok_or_else(|| {
                 Error::ManagerNotFound(league.to_string(), manager.to_string(), season, round)
             })?;
@@ -489,13 +490,13 @@ impl<'a> LockedStatsProvider<'a> {
         league: &str,
         manager: &str,
     ) -> Result<ManagerStats> {
-        if !self.database.contains_league(league) {
+        if !self.database.contains_league(season, league) {
             Error::LeagueNotFound(league.to_string());
         }
 
         let first_team = self
             .database
-            .get_manager(league, season, SeasonRound::First, manager)
+            .get_manager(season, league, SeasonRound::First, manager)
             .ok_or_else(|| {
                 Error::ManagerNotFound(
                     league.to_string(),
@@ -506,7 +507,7 @@ impl<'a> LockedStatsProvider<'a> {
             })?;
         let second_team = self
             .database
-            .get_manager(league, season, SeasonRound::Second, manager);
+            .get_manager(season, league, SeasonRound::Second, manager);
 
         let first_round = self
             .database
@@ -539,13 +540,14 @@ impl<'a> LockedStatsProvider<'a> {
         matchday: &SeasonMatchday,
         league: &str,
     ) -> Result<LeagueStats> {
-        if !self.database.contains_league(league) {
+        let season = matchday.season;
+        let round = matchday.matchday.season_round();
+
+        if !self.database.contains_league(season, league) {
             return Err(Error::LeagueNotFound(league.to_string()));
         }
 
-        let season = matchday.season;
-        let round = matchday.matchday.season_round();
-        let managers: Vec<_> = self.database.manager(league, season, round).collect();
+        let managers: Vec<_> = self.database.manager(season, league, round).collect();
         let assessment = self
             .database
             .get_matchday(matchday)
@@ -565,14 +567,14 @@ impl<'a> LockedStatsProvider<'a> {
     }
 
     fn season_league_stats(&self, season: Season, league: &str) -> Result<LeagueStats> {
-        if !self.database.contains_league(league) {
+        if !self.database.contains_league(season, league) {
             return Err(Error::LeagueNotFound(league.to_string()));
         }
 
         let manager: Vec<&str> = self
             .database
-            .manager(league, season, SeasonRound::First)
-            .map(|(manager, _)| manager)
+            .manager(season, league, SeasonRound::First)
+            .map(|(manager, _)| manager.as_str())
             .collect();
 
         let mut league_stats = BTreeMap::new();

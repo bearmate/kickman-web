@@ -56,7 +56,7 @@ enum Mode {
 
 impl Server {
     pub fn manager(&self, league: String, season: Season, manager: String) -> Option<Template> {
-        let link_prefix = format!("/{}/{}", league, season);
+        let link_prefix = format!("/{}/{}", season, league);
 
         let matchdays = self.matchdays(season);
         let matchdays = matchday_template_context(&link_prefix, &matchdays, &manager, None);
@@ -119,7 +119,7 @@ impl Server {
         manager: String,
         matchday: Matchday,
     ) -> Option<Template> {
-        let link_prefix = format!("/{}/{}", league, season);
+        let link_prefix = format!("/{}/{}", season, league);
 
         let matchdays = self.matchdays(season);
         let matchdays =

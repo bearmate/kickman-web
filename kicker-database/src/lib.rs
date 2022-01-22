@@ -29,7 +29,7 @@ use std::fs::create_dir;
 use std::path::{Path, PathBuf};
 
 use kicker_game::assessment::MatchdayAssessment;
-use kicker_game::manager::{LeagueAuthentification, ManagerTeam};
+use kicker_game::manager::{LeagueAuthentification, ManagerLeague, ManagerTeam};
 use kicker_game::{Player, Season, SeasonMatchday, SeasonRound, Squad};
 use log::info;
 use thiserror::Error;
@@ -131,73 +131,73 @@ impl Database {
     }
 
     /// Returns an iterator over all leagues
-    pub fn leagues(&self) -> impl Iterator<Item = &str> {
-        self.manager.leagues()
+    pub fn leagues(&self, season: Season) -> impl Iterator<Item = (&String, &ManagerLeague)> {
+        self.manager.leagues(season)
     }
 
     /// Returns an iterator over all manager
     pub fn manager(
         &self,
-        league: &str,
         season: Season,
+        league: &str,
         round: SeasonRound,
-    ) -> impl Iterator<Item = (&str, &ManagerTeam)> {
-        self.manager.manager(league, season, round)
+    ) -> impl Iterator<Item = (&String, &ManagerTeam)> {
+        self.manager.manager(season, league, round)
     }
 
     /// Returns true if a specific leage is contained
-    pub fn contains_league(&self, league: &str) -> bool {
-        self.manager.contains_league(league)
+    pub fn contains_league(&self, season: Season, league: &str) -> bool {
+        self.manager.contains_league(season, league)
     }
 
     /// Returns league authentification
     pub fn get_league_authentification(
         &self,
-        league: &str,
         season: Season,
+        league: &str,
     ) -> Option<&LeagueAuthentification> {
-        self.manager.get_league_authentification(league, season)
+        self.manager.get_league_authentification(season, league)
     }
 
     /// Sets the authentification for a league
     pub fn set_league_authentification(
         &mut self,
-        league: String,
         season: Season,
+        league: String,
         auth: LeagueAuthentification,
     ) -> Result<(), DatabaseError> {
         self.manager
-            .set_league_authentification(league, season, auth)
+            .set_league_authentification(season, league, auth)
             .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Returns true if a specific manager is contained
     pub fn contains_manager(
         &self,
-        league: &str,
         season: Season,
+        league: &str,
         round: SeasonRound,
         manager: &str,
     ) -> bool {
         self.manager
-            .contains_manager(league, season, round, manager)
+            .contains_manager(season, league, round, manager)
     }
 
     /// Returns access to a specific manager
     pub fn get_manager(
         &self,
-        league: &str,
         season: Season,
+        league: &str,
         round: SeasonRound,
         manager: &str,
     ) -> Option<&ManagerTeam> {
-        self.manager.get(league, season, round, manager)
+        self.manager.get(season, league, round, manager)
     }
 
     /// Inserts a new league
-    pub fn insert_league(&mut self, league: String) -> Result<(), DatabaseError> {
+    pub fn insert_league(&mut self, season: Season, league: String) -> Result<(), DatabaseError> {
         self.manager
-            .insert_league(league)
+            .insert_league(season, league)
             .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
@@ -206,36 +206,36 @@ impl Database {
     /// The league where the manager will be inserted has to exist already.
     pub fn insert_manager(
         &mut self,
-        league: &str,
         season: Season,
+        league: &str,
         round: SeasonRound,
         manager: String,
         team: ManagerTeam,
     ) -> Result<(), DatabaseError> {
         self.manager
-            .insert_manager(league, season, round, manager, team)
+            .insert_manager(season, league, round, manager, team)
             .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Removes a league
     ///
     /// The league has to be empty.
-    pub fn remove_league(&mut self, league: &str) -> Result<(), DatabaseError> {
+    pub fn remove_league(&mut self, season: Season, league: &str) -> Result<(), DatabaseError> {
         self.manager
-            .remove_league(league)
+            .remove_league(season, league)
             .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 
     /// Removes a manager
     pub fn remove_manager(
         &mut self,
-        league: &str,
         season: Season,
+        league: &str,
         round: SeasonRound,
         manager: &str,
     ) -> Result<ManagerTeam, DatabaseError> {
         self.manager
-            .remove_manager(league, season, round, manager)
+            .remove_manager(season, league, round, manager)
             .map_err(|err| DatabaseError::from(LeagueError::from(err)))
     }
 }
@@ -330,7 +330,6 @@ pub enum LeagueError {
 }
 
 /// Error while handling matches data
-/// Error while handling club data
 #[cfg(feature = "matches")]
 #[derive(Error, Debug)]
 pub enum MatchesError {

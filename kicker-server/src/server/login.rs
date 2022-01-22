@@ -1,4 +1,3 @@
-use kicker_game::manager::LeagueAuthentification;
 use kicker_game::Season;
 use rocket::form::Form;
 use rocket::http::{Cookie, CookieJar};
@@ -9,13 +8,6 @@ use rocket_dyn_templates::Template;
 
 use super::Server;
 
-fn default_authentification() -> LeagueAuthentification {
-    LeagueAuthentification {
-        username: "[REDACTED]".to_string(),
-        password: "[REDACTED]".to_string(),
-    }
-}
-
 pub struct Access(Vec<String>);
 
 impl Access {
@@ -25,6 +17,10 @@ impl Access {
         access
     }
 
+    pub fn empty() -> Access {
+        Access(Vec::new())
+    }
+
     pub fn push(&mut self, league: &str, season: Season) {
         let access = format!("{}/{}", league, season);
         if !self.0.contains(&access) {
@@ -32,7 +28,7 @@ impl Access {
         }
     }
 
-    pub fn check(&self, league: &str, season: Season) -> bool {
+    pub fn check(&self, season: Season, league: &str) -> bool {
         let access = format!("{}/{}", league, season);
         self.0.contains(&access)
     }
@@ -49,6 +45,7 @@ impl<'a> FromRequest<'a> for Access {
             .cookies()
             .get_private("access")
             .and_then(|ref cookie| Some(cookie.into()))
+            .or_else(|| Some(Access::empty()))
             .or_forward(())
     }
 }
@@ -140,7 +137,7 @@ impl Server {
     pub fn login(
         &self,
         league: String,
-        _: Season,
+        season: Season,
         flash: Option<FlashMessage>,
     ) -> Option<Template> {
         let database = self
@@ -148,7 +145,7 @@ impl Server {
             .lock()
             .expect("Failed to lock database for login check");
 
-        if database.contains_league(&league) {
+        if database.contains_league(season, &league) {
             Some(Template::render("login", &flash))
         } else {
             None
@@ -169,16 +166,16 @@ impl Server {
             .database
             .lock()
             .expect("Failed to lock database for username/password check")
-            .get_league_authentification(&league, season)
+            .get_league_authentification(season, &league)
             .cloned()
-            .unwrap_or_else(default_authentification);
+            .unwrap();
 
         if login.username == auth.username && login.password == auth.password {
             update_cookie(cookies, Access::new(&league, season));
-            Ok(Redirect::to(format!("/{}/{}/", league, season)))
+            Ok(Redirect::to(format!("/{}/{}/", season, league)))
         } else {
             Err(Flash::error(
-                Redirect::to(format!("/{}/{}/login", league, season)),
+                Redirect::to(format!("/{}/{}/login", season, league)),
                 "Falscher Nutzername und/oder falsches Passwort.",
             ))
         }

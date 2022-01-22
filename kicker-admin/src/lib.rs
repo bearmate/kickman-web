@@ -3,16 +3,26 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+use std::str::SplitTerminator;
 
 use kicker_game::assessment::MatchdayAssessment;
 use kicker_game::manager::ManagerTeam;
-use kicker_game::{Season, SeasonMatchday, SeasonRound};
+use kicker_game::{Season, SeasonMatchday, SeasonRound, Squad};
 use kicker_server_api::*;
 use reqwest::{Method, RequestBuilder, Response};
 use serde::Serialize;
+use thiserror::Error;
 
 pub type Index = GetIndexResponse;
-pub type Result<T> = reqwest::Result<T>;
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Error, Debug)]
+pub enum Error {
+    #[error("Network request failed")]
+    NetworkRequest(#[from] reqwest::Error),
+    #[error("Response with unsuccessfull status")]
+    ResponseStatus(reqwest::StatusCode),
+}
 
 pub async fn get_index(
     server: &str,
@@ -21,7 +31,10 @@ pub async fn get_index(
     season: Season,
 ) -> Result<Index> {
     let response = get(server, &format!("index/{}", season), username, password).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     let index: GetIndexResponse = response
         .json()
@@ -29,6 +42,32 @@ pub async fn get_index(
         .expect("Failed to deserialize index answer");
 
     Ok(index)
+}
+
+pub async fn get_matchday(
+    server: &str,
+    username: &str,
+    password: &str,
+    matchday: SeasonMatchday,
+) -> Result<GetMatchdayResponse> {
+    let response = get(
+        server,
+        &format!("matchday/{}/{}", matchday.season, matchday.matchday),
+        username,
+        password,
+    )
+    .await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
+
+    let assessment: GetMatchdayResponse = response
+        .json()
+        .await
+        .expect("Failed to deserialize get matchday answer");
+
+    Ok(assessment)
 }
 
 pub async fn add_matchday(
@@ -44,7 +83,10 @@ pub async fn add_matchday(
     };
 
     let response = post(server, "matchday", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
 }
@@ -58,9 +100,41 @@ pub async fn remove_matchday(
     let request = RemoveMatchdayRequest { matchday };
 
     let response = delete(server, "matchday", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
+}
+
+pub async fn get_manager(
+    server: &str,
+    username: &str,
+    password: &str,
+    season: Season,
+    league: &str,
+    round: SeasonRound,
+    manager: &str,
+) -> Result<GetManagerResponse> {
+    let response = get(
+        server,
+        &format!("manager/{}/{}/{}/{}", season, league, round, manager),
+        username,
+        password,
+    )
+    .await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
+
+    let assessment: GetManagerResponse = response
+        .json()
+        .await
+        .expect("Failed to deserialize get manager answer");
+
+    Ok(assessment)
 }
 
 pub async fn add_manager(
@@ -82,7 +156,10 @@ pub async fn add_manager(
     };
 
     let response = post(server, "manager", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
 }
@@ -104,7 +181,62 @@ pub async fn remove_manager(
     };
 
     let response = delete(server, "manager", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
+
+    Ok(())
+}
+
+pub async fn get_club(
+    server: &str,
+    username: &str,
+    password: &str,
+    club: &str,
+) -> Result<GetClubResponse> {
+    let club = club.replace(" ", "_").replace(".", "-");
+
+    let response = get(server, &format!("club/{}", club), username, password).await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
+
+    let squad: GetClubResponse = response
+        .json()
+        .await
+        .expect("Failed to deserialize get club answer");
+
+    Ok(squad)
+}
+
+pub async fn add_club(
+    server: &str,
+    username: &str,
+    password: &str,
+    club: String,
+    squad: Squad,
+) -> Result<()> {
+    let request = AddClubRequest { club, squad };
+
+    let response = post(server, "club", username, password, &request).await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
+
+    Ok(())
+}
+
+pub async fn remove_club(server: &str, username: &str, password: &str, club: String) -> Result<()> {
+    let request = RemoveClubRequest { club };
+
+    let response = delete(server, "club", username, password, &request).await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
 }
@@ -114,11 +246,15 @@ pub async fn add_league(
     username: &str,
     password: &str,
     league: String,
+    season: Season,
 ) -> Result<()> {
-    let request = AddLeagueRequest { league };
+    let request = AddLeagueRequest { season, league };
 
     let response = post(server, "league", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
 }
@@ -128,11 +264,15 @@ pub async fn remove_league(
     username: &str,
     password: &str,
     league: String,
+    season: Season,
 ) -> Result<()> {
-    let request = RemoveLeagueRequest { league };
+    let request = RemoveLeagueRequest { season, league };
 
     let response = delete(server, "league", username, password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
 }
@@ -154,9 +294,20 @@ pub async fn set_authentification(
     };
 
     let response = post(server, "auth", admin_username, admin_password, &request).await?;
-    assert!(response.status().is_success());
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::ResponseStatus(status));
+    }
 
     Ok(())
+}
+
+pub async fn shutdown(server: &str, username: &str, password: &str) -> Result<()> {
+    request(server, "shutdown", Method::POST, username, password)
+        .send()
+        .await
+        .map(|_| ())
+        .map_err(|err| err.into())
 }
 
 fn request(
@@ -175,6 +326,7 @@ async fn get(server: &str, what: &str, username: &str, password: &str) -> Result
     request(server, what, Method::GET, username, password)
         .send()
         .await
+        .map_err(|err| err.into())
 }
 
 async fn post<T: Serialize + ?Sized>(
@@ -188,6 +340,7 @@ async fn post<T: Serialize + ?Sized>(
         .json(body)
         .send()
         .await
+        .map_err(|err| err.into())
 }
 
 async fn delete<T: Serialize + ?Sized>(
@@ -201,4 +354,5 @@ async fn delete<T: Serialize + ?Sized>(
         .json(body)
         .send()
         .await
+        .map_err(|err| err.into())
 }

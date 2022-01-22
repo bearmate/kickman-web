@@ -1,6 +1,7 @@
 //! Matchday and season assessments
 
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::mem::replace;
 
 #[cfg(feature = "serde1")]
@@ -10,19 +11,40 @@ use crate::{Grade, Player};
 
 /// Assessment for a single player
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default)]
 pub struct PlayerAssessment {
     pub grade: Option<Grade>,
-    pub goals: usize,
-    pub yr_cards: usize,
-    pub red_cards: usize,
+    pub goals: u32,
+    pub yr_cards: u32,
+    pub red_cards: u32,
+}
+
+impl Hash for PlayerAssessment {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let points = self.grade.map(|grade| grade.as_points()).unwrap_or(0);
+
+        points.hash(state);
+        self.goals.hash(state);
+        self.yr_cards.hash(state);
+        self.red_cards.hash(state);
+    }
 }
 
 /// Assessment for a complete matchday
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug)]
 pub struct MatchdayAssessment {
     assessments: BTreeMap<String, PlayerAssessment>,
+}
+
+impl Hash for MatchdayAssessment {
+    fn hash<H: Hasher>(&self, hasher: &mut H) {
+        for (player, assessment) in &self.assessments {
+            let player: Player = player.parse().unwrap();
+            player.hash(hasher);
+            assessment.hash(hasher);
+        }
+    }
 }
 
 impl MatchdayAssessment {
@@ -77,7 +99,7 @@ impl MatchdayAssessment {
     }
 
     /// Insert or update a players goals
-    pub fn update_goals(&mut self, player: Player, goals: usize) -> usize {
+    pub fn update_goals(&mut self, player: Player, goals: u32) -> u32 {
         replace(
             &mut self
                 .assessments
@@ -89,7 +111,7 @@ impl MatchdayAssessment {
     }
 
     /// Insert or update a players yellow-red and red cards
-    pub fn update_cards(&mut self, player: Player, cards: (usize, usize)) -> (usize, usize) {
+    pub fn update_cards(&mut self, player: Player, cards: (u32, u32)) -> (u32, u32) {
         let assessment = self.assessments.entry(player.to_string()).or_default();
         (
             replace(&mut assessment.yr_cards, cards.0),

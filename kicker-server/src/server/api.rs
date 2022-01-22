@@ -3,10 +3,10 @@ use std::hash::Hasher;
 use kicker_database::Database;
 use kicker_game::assessment::MatchdayAssessment;
 use kicker_game::manager::{LeagueAuthentification, ManagerTeam};
-use kicker_game::{Matchday, Season, SeasonMatchday, SeasonRound};
+use kicker_game::{Matchday, Season, SeasonMatchday, SeasonRound, Squad};
 use kicker_server_api::{
-    GetIndexResponse, GetManagerResponse, GetMatchdayResponse, IndexClubIdentifier,
-    IndexManagerIdentifier, IndexMatchdayIdentifier,
+    GetClubResponse, GetIndexResponse, GetManagerResponse, GetMatchdayResponse,
+    IndexClubIdentifier, IndexManagerIdentifier, IndexMatchdayIdentifier,
 };
 
 #[derive(Debug)]
@@ -35,7 +35,7 @@ where
     T: std::hash::Hash,
 {
     fn hash(&self) -> String {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = crc32fast::Hasher::new();
         std::hash::Hash::hash(self, &mut hasher);
         hasher.finish().to_string()
     }
@@ -52,7 +52,7 @@ impl Server {
         let data = self.data();
 
         let get_round = |league, round| {
-            data.manager(league, season, round)
+            data.manager(season, league, round)
                 .map(move |(manager, team)| IndexManagerIdentifier {
                     league: league.to_string(),
                     season,
@@ -62,9 +62,11 @@ impl Server {
                 })
         };
 
+        let leagues = data.leagues(season).map(|(s, _)| s.clone()).collect();
+
         let manager = data
-            .leagues()
-            .map(|league| {
+            .leagues(season)
+            .map(|(league, _)| {
                 get_round(league, SeasonRound::First).chain(get_round(league, SeasonRound::Second))
             })
             .flatten()
@@ -89,6 +91,7 @@ impl Server {
             .collect();
 
         GetIndexResponse {
+            leagues,
             manager,
             matchdays,
             clubs,
@@ -103,7 +106,7 @@ impl Server {
         manager: &str,
     ) -> Option<GetManagerResponse> {
         self.data()
-            .get_manager(league, season, round, manager)
+            .get_manager(season, league, round, manager)
             .map(|team| GetManagerResponse {
                 league: league.to_string(),
                 season,
@@ -122,17 +125,24 @@ impl Server {
                 assessment: assessment.clone(),
             })
     }
+
+    pub fn api_club(&self, club: String) -> Option<GetClubResponse> {
+        self.data().get_club(&club).map(|squad| GetClubResponse {
+            club,
+            squad: squad.clone(),
+        })
+    }
 }
 
 impl Server {
-    pub fn api_add_league(&self, league: &String) -> Result<(), ApiError> {
+    pub fn api_add_league(&self, season: &Season, league: &String) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if data.contains_league(league) {
+        if data.contains_league(*season, league) {
             return Err(ApiError::AlreadyExists);
         }
 
-        data.insert_league(league.clone())
+        data.insert_league(*season, league.clone())
             .map_err(|_| ApiError::DatabaseError)
     }
 
@@ -145,19 +155,15 @@ impl Server {
     ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if !data.contains_league(league) {
+        if !data.contains_league(*season, league) {
             return Err(ApiError::NotFound);
-        }
-
-        if data.get_league_authentification(league, *season).is_some() {
-            return Err(ApiError::AlreadyExists);
         }
 
         let auth = LeagueAuthentification {
             username: username.clone(),
             password: password.clone(),
         };
-        data.set_league_authentification(league.clone(), *season, auth)
+        data.set_league_authentification(*season, league.clone(), auth)
             .map_err(|_| ApiError::DatabaseError)
     }
 
@@ -171,11 +177,11 @@ impl Server {
     ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if data.contains_manager(league, *season, *round, manager) {
+        if data.contains_manager(*season, league, *round, manager) {
             return Err(ApiError::AlreadyExists);
         }
 
-        data.insert_manager(&league, *season, *round, manager.clone(), team.clone())
+        data.insert_manager(*season, &league, *round, manager.clone(), team.clone())
             .map_err(|_| ApiError::DatabaseError)
     }
 
@@ -193,17 +199,28 @@ impl Server {
         data.insert_matchday(matchday.clone(), assessment.clone())
             .map_err(|_| ApiError::DatabaseError)
     }
+
+    pub fn api_add_club(&self, club: &str, squad: &Squad) -> Result<(), ApiError> {
+        let mut data = self.data();
+
+        if data.contains_club(club) {
+            return Err(ApiError::AlreadyExists);
+        }
+
+        data.insert_club(club.to_string(), squad.clone())
+            .map_err(|_| ApiError::DatabaseError)
+    }
 }
 
 impl Server {
-    pub fn api_remove_league(&self, league: &String) -> Result<(), ApiError> {
+    pub fn api_remove_league(&self, season: &Season, league: &String) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if !data.contains_league(league) {
+        if !data.contains_league(*season, league) {
             return Err(ApiError::NotFound);
         }
 
-        data.remove_league(league)
+        data.remove_league(*season, league)
             .map_err(|_| ApiError::DatabaseError)
     }
 
@@ -216,12 +233,12 @@ impl Server {
     ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if !data.contains_manager(league, *season, *round, manager) {
+        if !data.contains_manager(*season, league, *round, manager) {
             return Err(ApiError::NotFound);
         }
 
         let _ = data
-            .remove_manager(league, *season, *round, manager)
+            .remove_manager(*season, league, *round, manager)
             .map_err(|_| ApiError::DatabaseError)?;
         Ok(())
     }
@@ -235,6 +252,19 @@ impl Server {
 
         let _ = data
             .remove_matchday(matchday)
+            .map_err(|_| ApiError::DatabaseError)?;
+        Ok(())
+    }
+
+    pub fn api_remove_club(&self, club: &str) -> Result<(), ApiError> {
+        let mut data = self.data();
+
+        if !data.contains_club(club) {
+            return Err(ApiError::NotFound);
+        }
+
+        let _ = data
+            .remove_club(club)
             .map_err(|_| ApiError::DatabaseError)?;
         Ok(())
     }

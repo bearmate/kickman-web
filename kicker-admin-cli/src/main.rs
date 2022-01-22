@@ -88,7 +88,7 @@ struct ManagerOpt {
     #[structopt(long)]
     league: String,
     /// Season of the manager team
-    #[structopt(long)]
+    #[structopt(long, default_value)]
     season: Season,
     /// Season round of the manager team
     #[structopt(long)]
@@ -100,6 +100,9 @@ struct ManagerOpt {
 
 #[derive(StructOpt)]
 struct LeagueOpt {
+    /// Season for the league
+    #[structopt(long, default_value)]
+    season: Season,
     /// Name of the league
     #[structopt()]
     league: String,
@@ -111,7 +114,7 @@ struct AuthOpt {
     #[structopt(long)]
     league: String,
     /// League season
-    #[structopt(long)]
+    #[structopt(long, default_value)]
     season: Season,
     /// Authentification username
     #[structopt(long)]
@@ -275,7 +278,7 @@ async fn cmd_add_manager(opt: ManagerOpt, config: &Config, database: Database) -
         manager, league, season, round
     );
     let team = database
-        .get_manager(&league, season, round, &manager)
+        .get_manager(season, &league, round, &manager)
         .expect("Failed to find manager team in database");
 
     println!("Adding manager team to server database");
@@ -303,10 +306,10 @@ async fn cmd_add_league(opt: LeagueOpt, config: &Config, _: Database) -> Result<
         password,
     } = config;
 
-    let LeagueOpt { league } = opt;
+    let LeagueOpt { season, league } = opt;
 
     println!("Adding league {} to server database", league);
-    add_league(server, username, password, league)
+    add_league(server, username, password, league, season)
         .await
         .expect("Failed to add league to server database");
 
@@ -405,10 +408,10 @@ async fn cmd_remove_league(opt: LeagueOpt, config: &Config, _: Database) -> Resu
         password,
     } = config;
 
-    let LeagueOpt { league } = opt;
+    let LeagueOpt { season, league } = opt;
 
     println!("Removing league {} from server database", league);
-    remove_league(server, username, password, league)
+    remove_league(server, username, password, league, season)
         .await
         .expect("Failed to remove league from server database");
 

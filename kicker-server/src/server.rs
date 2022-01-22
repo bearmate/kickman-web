@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use kicker_database::Database;
 use kicker_game::{Matchday, Season, SeasonRound};
 use kicker_server_api::{
-    AddAuthentificationRequest, AddLeagueRequest, AddManagerRequest, AddMatchdayRequest,
-    GetIndexResponse, GetManagerResponse, GetMatchdayResponse, RemoveLeagueRequest,
-    RemoveManagerRequest, RemoveMatchdayRequest,
+    AddAuthentificationRequest, AddClubRequest, AddLeagueRequest, AddManagerRequest,
+    AddMatchdayRequest, GetClubResponse, GetIndexResponse, GetManagerResponse, GetMatchdayResponse,
+    RemoveClubRequest, RemoveLeagueRequest, RemoveManagerRequest, RemoveMatchdayRequest,
 };
 use kicker_statistics::StatsProvider;
 use rocket::form::Form;
@@ -22,6 +22,7 @@ mod api;
 mod league;
 mod login;
 mod manager;
+mod season;
 
 #[derive(Debug)]
 pub struct Server {
@@ -33,6 +34,28 @@ impl Server {
         let database = Arc::new(Mutex::new(Database::init(&Path::new("./data"))?));
 
         Ok(Server { database })
+    }
+
+    pub fn requires_authentification(&self, season: Season, league: &str) -> bool {
+        self.database
+            .lock()
+            .expect("Failed to lock database for authentification check")
+            .get_league_authentification(season, league)
+            .is_some()
+    }
+
+    pub fn get_home(&self, season: Season, access: Access) -> Option<String> {
+        let database = self
+            .database
+            .lock()
+            .expect("Failed to lock database for search for home");
+
+        let mut iter = database.leagues(season).filter_map(|(name, league)| {
+            (access.check(season, name) || league.authentification.is_none()).then(|| name)
+        });
+
+        let league = iter.next()?;
+        iter.next().is_none().then(|| league.clone())
     }
 
     fn statistics(&self) -> StatsProvider {
@@ -57,34 +80,38 @@ impl Server {
 impl Server {
     pub fn get_login(
         &self,
-        league: String,
         season: Season,
+        league: String,
         flash: Option<FlashMessage>,
     ) -> Option<Template> {
         self.login(league, season, flash)
     }
 
-    pub fn get_league(&self, league: String, season: Season) -> Option<Template> {
+    pub fn get_season(&self, season: Season) -> Option<Template> {
+        self.season(season)
+    }
+
+    pub fn get_league(&self, season: Season, league: String) -> Option<Template> {
         self.league(league, season)
     }
 
     pub fn get_matchday(
         &self,
-        league: String,
         season: Season,
+        league: String,
         matchday: Matchday,
     ) -> Option<Template> {
         self.matchday(league, season, matchday)
     }
 
-    pub fn get_manager(&self, league: String, season: Season, manager: String) -> Option<Template> {
+    pub fn get_manager(&self, season: Season, league: String, manager: String) -> Option<Template> {
         self.manager(league, season, manager)
     }
 
     pub fn get_manager_matchday(
         &self,
-        league: String,
         season: Season,
+        league: String,
         manager: String,
         matchday: Matchday,
     ) -> Option<Template> {
@@ -112,14 +139,18 @@ impl Server {
     ) -> Option<GetMatchdayResponse> {
         self.api_matchday(season, matchday)
     }
+
+    pub fn api_get_club(&self, club: String) -> Option<GetClubResponse> {
+        self.api_club(club)
+    }
 }
 
 /// post routes of the server
 impl Server {
     pub fn post_login(
         &self,
-        league: String,
         season: Season,
+        league: String,
         cookies: &CookieJar,
         login: Form<Login>,
     ) -> Result<Redirect, Flash<Redirect>> {
@@ -127,7 +158,7 @@ impl Server {
     }
 
     pub fn api_post_league(&self, league: &AddLeagueRequest) -> Result<(), ApiError> {
-        self.api_add_league(&league.league)
+        self.api_add_league(&league.season, &league.league)
     }
 
     pub fn api_post_authentification(
@@ -164,12 +195,18 @@ impl Server {
 
         self.api_add_matchday(matchday, assessment)
     }
+
+    pub fn api_post_club(&self, club: &AddClubRequest) -> Result<(), ApiError> {
+        let AddClubRequest { club, squad } = club;
+
+        self.api_add_club(club, squad)
+    }
 }
 
 /// delete routes of the server
 impl Server {
     pub fn api_delete_league(&self, league: &RemoveLeagueRequest) -> Result<(), ApiError> {
-        self.api_remove_league(&league.league)
+        self.api_remove_league(&league.season, &league.league)
     }
 
     pub fn api_delete_manager(&self, manager: &RemoveManagerRequest) -> Result<(), ApiError> {
@@ -185,5 +222,9 @@ impl Server {
 
     pub fn api_delete_matchday(&self, matchday: &RemoveMatchdayRequest) -> Result<(), ApiError> {
         self.api_remove_matchday(&matchday.matchday)
+    }
+
+    pub fn api_delete_club(&self, club: &RemoveClubRequest) -> Result<(), ApiError> {
+        self.api_remove_club(&club.club)
     }
 }

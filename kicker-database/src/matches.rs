@@ -5,7 +5,7 @@ use std::fs::{create_dir, read_dir, remove_file};
 use std::path::{Path, PathBuf};
 
 use kicker_game::assessment::{MatchdayAssessment, PlayerAssessment};
-use kicker_game::{Grade, ParseSeasonMatchdayError, Player, SeasonMatchday};
+use kicker_game::{Grade, Matchday, ParseSeasonMatchdayError, Player, Season, SeasonMatchday};
 use log::info;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -195,9 +195,9 @@ struct CsvEntry {
     last_name: String,
     first_name: Option<String>,
     points: Option<u8>,
-    goals: usize,
-    yellow_red_cards: usize,
-    red_cards: usize,
+    goals: u32,
+    yellow_red_cards: u32,
+    red_cards: u32,
 }
 
 /// Error while loading matches

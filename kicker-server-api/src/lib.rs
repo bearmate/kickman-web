@@ -7,6 +7,7 @@ pub type Authentification = LeagueAuthentification;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct GetIndexResponse {
+    pub leagues: Vec<String>,
     pub manager: Vec<IndexManagerIdentifier>,
     pub matchdays: Vec<IndexMatchdayIdentifier>,
     pub clubs: Vec<IndexClubIdentifier>,
@@ -56,6 +57,7 @@ pub struct GetClubResponse {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AddLeagueRequest {
+    pub season: Season,
     pub league: String,
 }
 
@@ -69,6 +71,7 @@ pub struct AddAuthentificationRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RemoveLeagueRequest {
+    pub season: Season,
     pub league: String,
 }
 

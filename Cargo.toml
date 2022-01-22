@@ -1,15 +1,15 @@
 [workspace]
+resolver = "2"
 members = [
     "kicker-admin",
     "kicker-admin-cli",
+    "kicker-admin-gui",
     "kicker-core",
     "kicker-database",
     "kicker-game",
-    "kicker-manager",
-    "kicker-manager-gui",
     "kicker-scraper",
     "kicker-scraper-cli",
     "kicker-server",
     "kicker-server-api",
-    "kicker-statistics",
+    "kicker-statistics"
 ]

@@ -1,12 +1,13 @@
 //! Manager and their teams
 
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 
 use kicker_core::Position;
 #[cfg(feature = "serde1")]
 use serde::{Deserialize, Serialize};
 
-use crate::{Player, Season, SeasonRound};
+use crate::{Player, SeasonRound};
 
 /// Manager league authentification
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
@@ -26,7 +27,7 @@ pub enum ManagerTeamPosition {
 
 /// A team of players for a manager
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, Hash)]
+#[derive(Debug, Clone)]
 pub struct ManagerTeam {
     pub goalkeeper: Player,
     pub defender: [Player; 3],
@@ -35,9 +36,25 @@ pub struct ManagerTeam {
     pub substitutes: ManagerTeamSubstitutes,
 }
 
+impl Hash for ManagerTeam {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.goalkeeper.hash(state);
+        for defender in &self.defender {
+            defender.hash(state);
+        }
+        for midfielder in &self.midfielder {
+            midfielder.hash(state);
+        }
+        for forward in &self.forward {
+            forward.hash(state);
+        }
+        self.substitutes.hash(state);
+    }
+}
+
 /// Set of substitutes for a manager team
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, Hash)]
+#[derive(Debug, Clone)]
 pub struct ManagerTeamSubstitutes {
     pub goalkeeper: Player,
     pub defender: Player,
@@ -45,10 +62,19 @@ pub struct ManagerTeamSubstitutes {
     pub forward: Player,
 }
 
+impl Hash for ManagerTeamSubstitutes {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.goalkeeper.hash(state);
+        self.defender.hash(state);
+        self.midfielder.hash(state);
+        self.forward.hash(state);
+    }
+}
+
 /// League of managers
 #[cfg_attr(feature = "serde1", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone, Default)]
 pub struct ManagerLeague {
-    pub managers: BTreeMap<(String, Season, SeasonRound), ManagerTeam>,
-    pub authentifications: BTreeMap<Season, LeagueAuthentification>,
+    pub managers: BTreeMap<SeasonRound, BTreeMap<String, ManagerTeam>>,
+    pub authentification: Option<LeagueAuthentification>,
 }

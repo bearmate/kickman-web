@@ -42,7 +42,7 @@ impl Server {
             Ok(stats) => stats,
         };
 
-        let link_prefix = format!("/{}/{}", league, season);
+        let link_prefix = format!("/{}/{}", season, league);
         let manager = manager_template_context(&link_prefix, stats, None);
         let matchdays = matchday_template_context(&link_prefix, &matchdays, None);
         let context = LeagueTemplateContext {
@@ -71,7 +71,7 @@ impl Server {
             Ok(stats) => stats,
         };
 
-        let link_prefix = format!("/{}/{}", league, season);
+        let link_prefix = format!("/{}/{}", season, league);
         let manager = manager_template_context(&link_prefix, stats, Some(matchday));
         let matchdays = matchday_template_context(&link_prefix, &matchdays, Some(matchday));
         let context = LeagueTemplateContext {
