@@ -305,11 +305,24 @@ impl ManagerList {
         if let Some(leagues) = self.leagues.get_mut(&season) {
             let manager_league = leagues.get_mut(league);
             match manager_league {
-                Some(l) if l.managers.len() != 0 => {
-                    return Err(RemoveLeagueError::NotEmpty(season, league.to_string()))
+                Some(l) => {
+                    if l.managers
+                        .get(&SeasonRound::First)
+                        .map(|manager| manager.len())
+                        .unwrap_or(0)
+                        != 0
+                        || l.managers
+                            .get(&SeasonRound::Second)
+                            .map(|manager| manager.len())
+                            .unwrap_or(0)
+                            != 0
+                    {
+                        return Err(RemoveLeagueError::NotEmpty(season, league.to_string()));
+                    }
                 }
-                None => return Err(RemoveLeagueError::NotFound(season, league.to_string())),
-                Some(_) => (),
+                None => {
+                    return Err(RemoveLeagueError::NotFound(season, league.to_string()));
+                }
             };
 
             info!("Removing league directory {}", path.to_string_lossy());
