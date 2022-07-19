@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Collection of all clubs of the Bundesliga
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Bundesliga {
     clubs: BTreeMap<String, Squad>,
     player: BTreeMap<Player, String>,
