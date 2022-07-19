@@ -1902,17 +1902,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "kicker-admin-cfg"
+version = "0.1.0"
+dependencies = [
+ "kicker-core",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "kicker-admin-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "kicker-admin",
+ "kicker-admin-cfg",
  "kicker-database",
  "kicker-game",
- "serde",
  "structopt",
  "tokio",
- "toml",
 ]
 
 [[package]]
@@ -1925,6 +1933,7 @@ dependencies = [
  "iced_futures",
  "iced_native",
  "kicker-admin",
+ "kicker-admin-cfg",
  "kicker-core",
  "kicker-game",
  "kicker-scraper",
@@ -2004,6 +2013,7 @@ dependencies = [
  "rocket",
  "rocket_dyn_templates",
  "serde",
+ "toml",
 ]
 
 [[package]]

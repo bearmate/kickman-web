@@ -100,11 +100,10 @@ pub struct Login<'a> {
 /// helper functions
 impl Server {
     fn admin_authentification(&self) -> String {
-        // TODO: get username/password from database
-        let username = "[REDACTED]";
-        let password = "[REDACTED]";
-
-        let expected = format!("{}:{}", username, password);
+        let expected = format!(
+            "{}:{}",
+            &self.config.admin.username, &self.config.admin.password
+        );
         let expected = expected.as_bytes();
         let expected = base64::encode(expected);
 

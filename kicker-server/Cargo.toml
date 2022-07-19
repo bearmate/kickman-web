@@ -9,7 +9,8 @@ edition = "2021"
 anyhow = "1.0"
 base64 = "0.13"
 crc32fast = "1.3"
-serde = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.5"
 kicker-database = { path = "../kicker-database" }
 kicker-game = { path = "../kicker-game" }
 kicker-server-api = { path = "../kicker-server-api" }

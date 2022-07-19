@@ -10,10 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0"
-serde = { version = "1.0", features = ["derive"] }
 structopt = { version = "0.3", default-features = false }
 tokio = { version = "1.0", features = ["full"] }
-toml = "0.5"
 kicker-admin = { path = "../kicker-admin" }
+kicker-admin-cfg = { path = "../kicker-admin-cfg" }
 kicker-database = { path = "../kicker-database" }
 kicker-game = { path = "../kicker-game" }

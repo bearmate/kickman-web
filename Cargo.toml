@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "kicker-admin",
+    "kicker-admin-cfg",
     "kicker-admin-cli",
     "kicker-admin-gui",
     "kicker-core",

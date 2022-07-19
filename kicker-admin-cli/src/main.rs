@@ -4,17 +4,10 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use kicker_admin::*;
+use kicker_admin_cfg::{Config, ServerConfig};
 use kicker_database::Database;
 use kicker_game::{Season, SeasonMatchday, SeasonRound};
-use serde::{Deserialize, Serialize};
 use structopt::StructOpt;
-
-#[derive(Serialize, Deserialize)]
-struct Config {
-    server: String,
-    username: String,
-    password: String,
-}
 
 #[derive(StructOpt)]
 #[structopt(about = "Admin tool for the kicker manager game website")]
@@ -143,7 +136,7 @@ async fn run() -> Result<()> {
     let mut config = String::new();
     config_file.read_to_string(&mut config)?;
 
-    let config: Config = toml::from_str(&config)?;
+    let config = Config::from_str(&config)?;
 
     if !args.database.exists() {
         panic!(
@@ -186,16 +179,23 @@ async fn cmd_remove(cmd: RemoveCmd, config: &Config, database: Database) -> Resu
 }
 
 async fn cmd_get_index(opt: IndexOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let IndexOpt { season } = opt;
 
     println!("Getting index from server database for season {}", season);
-    let index = get_index(server, username, password, season)
+    let index = get_index(&server, username, password, season)
         .await
         .expect("Failed to get index from server database");
 
@@ -237,11 +237,18 @@ async fn cmd_get_index(opt: IndexOpt, config: &Config, _: Database) -> Result<()
 }
 
 async fn cmd_add_matchday(opt: MatchdayOpt, config: &Config, database: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let MatchdayOpt { matchday } = opt;
 
@@ -251,7 +258,7 @@ async fn cmd_add_matchday(opt: MatchdayOpt, config: &Config, database: Database)
         .expect("Failed to find assessment for matchday in database");
 
     println!("Adding matchday assessment to server database");
-    add_matchday(server, username, password, matchday, assessment.clone())
+    add_matchday(&server, username, password, matchday, assessment.clone())
         .await
         .expect("Failed to add matchday assessment to server database");
 
@@ -260,11 +267,18 @@ async fn cmd_add_matchday(opt: MatchdayOpt, config: &Config, database: Database)
 }
 
 async fn cmd_add_manager(opt: ManagerOpt, config: &Config, database: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let ManagerOpt {
         league,
@@ -283,7 +297,7 @@ async fn cmd_add_manager(opt: ManagerOpt, config: &Config, database: Database) -
 
     println!("Adding manager team to server database");
     add_manager(
-        server,
+        &server,
         username,
         password,
         league,
@@ -300,16 +314,23 @@ async fn cmd_add_manager(opt: ManagerOpt, config: &Config, database: Database) -
 }
 
 async fn cmd_add_league(opt: LeagueOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let LeagueOpt { season, league } = opt;
 
     println!("Adding league {} to server database", league);
-    add_league(server, username, password, league, season)
+    add_league(&server, username, password, league, season)
         .await
         .expect("Failed to add league to server database");
 
@@ -318,11 +339,18 @@ async fn cmd_add_league(opt: LeagueOpt, config: &Config, _: Database) -> Result<
 }
 
 async fn cmd_add_authentification(opt: AuthOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let admin_username = username;
     let admin_password = password;
@@ -339,7 +367,7 @@ async fn cmd_add_authentification(opt: AuthOpt, config: &Config, _: Database) ->
         league
     );
     set_authentification(
-        server,
+        &server,
         admin_username,
         admin_password,
         league,
@@ -355,11 +383,18 @@ async fn cmd_add_authentification(opt: AuthOpt, config: &Config, _: Database) ->
 }
 
 async fn cmd_remove_matchday(opt: MatchdayOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let MatchdayOpt { matchday } = opt;
 
@@ -367,7 +402,7 @@ async fn cmd_remove_matchday(opt: MatchdayOpt, config: &Config, _: Database) -> 
         "Removing matchday assessment for matchday {} from server database",
         matchday
     );
-    remove_matchday(server, username, password, matchday)
+    remove_matchday(&server, username, password, matchday)
         .await
         .expect("Failed to remove matchday assessment from server database");
 
@@ -376,11 +411,18 @@ async fn cmd_remove_matchday(opt: MatchdayOpt, config: &Config, _: Database) -> 
 }
 
 async fn cmd_remove_manager(opt: ManagerOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let ManagerOpt {
         league,
@@ -393,7 +435,7 @@ async fn cmd_remove_manager(opt: ManagerOpt, config: &Config, _: Database) -> Re
         "Removing manager team of manager {} ({}/{} - {} round) from server database",
         manager, league, season, round
     );
-    remove_manager(server, username, password, league, season, round, manager)
+    remove_manager(&server, username, password, league, season, round, manager)
         .await
         .expect("Failed to remove manager team from server database");
 
@@ -402,16 +444,23 @@ async fn cmd_remove_manager(opt: ManagerOpt, config: &Config, _: Database) -> Re
 }
 
 async fn cmd_remove_league(opt: LeagueOpt, config: &Config, _: Database) -> Result<()> {
-    let Config {
-        server,
+    let ServerConfig {
+        address,
+        port,
         username,
         password,
-    } = config;
+    } = &config.remote;
+
+    let mut server = address.clone();
+    if let Some(port) = port {
+        server += ":";
+        server += &port.to_string();
+    }
 
     let LeagueOpt { season, league } = opt;
 
     println!("Removing league {} from server database", league);
-    remove_league(server, username, password, league, season)
+    remove_league(&server, username, password, league, season)
         .await
         .expect("Failed to remove league from server database");
 

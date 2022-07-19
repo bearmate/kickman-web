@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +15,7 @@ use rocket::http::CookieJar;
 use rocket::request::FlashMessage;
 use rocket::response::{Flash, Redirect};
 use rocket_dyn_templates::Template;
+use serde::{Deserialize, Serialize};
 
 pub use self::api::ApiError;
 pub use self::login::{Access, AdminAccess, Login};
@@ -24,16 +26,49 @@ mod login;
 mod manager;
 mod season;
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ServerConfig {
+    pub admin: AdminConfig,
+    pub data: DataConfig,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AdminConfig {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DataConfig {
+    pub path: String,
+}
+
+impl ServerConfig {
+    pub fn from_str(s: &str) -> Result<ServerConfig, toml::de::Error> {
+        toml::from_str(s)
+    }
+}
+
 #[derive(Debug)]
 pub struct Server {
     database: Arc<Mutex<Database>>,
+    config: ServerConfig,
 }
 
 impl Server {
     pub fn initialize() -> Result<Server, Box<dyn std::error::Error>> {
-        let database = Arc::new(Mutex::new(Database::init(&Path::new("./data"))?));
+        let mut config_file = std::fs::File::open("kicker-server-config.toml")
+            .expect("Failed to find configuration file.");
+        let mut config = String::new();
+        config_file
+            .read_to_string(&mut config)
+            .expect("Failed to read config file");
 
-        Ok(Server { database })
+        let config = ServerConfig::from_str(&config).expect("Invalid config file");
+
+        let database = Arc::new(Mutex::new(Database::init(&Path::new(&config.data.path))?));
+
+        Ok(Server { database, config })
     }
 
     pub fn requires_authentification(&self, season: Season, league: &str) -> bool {
