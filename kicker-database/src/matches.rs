@@ -5,18 +5,26 @@ use std::fs::{create_dir, read_dir, remove_file};
 use std::path::{Path, PathBuf};
 
 use kicker_game::assessment::{MatchdayAssessment, PlayerAssessment};
-use kicker_game::{Grade, Matchday, ParseSeasonMatchdayError, Player, Season, SeasonMatchday};
+use kicker_game::{Grade, Matchday, ParseMatchdayError, ParseSeasonMatchdayError, Player, Season};
 use log::info;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 #[derive(Debug)]
 pub struct MatchList {
-    matchdays: BTreeMap<SeasonMatchday, MatchdayAssessment>,
+    matchdays: BTreeMap<Matchday, MatchdayAssessment>,
     directory: PathBuf,
 }
 
 impl MatchList {
+    /// Create a new MatchList
+    pub fn new(path: PathBuf) -> Result<MatchList, std::io::Error> {
+        Ok(MatchList {
+            matchdays: BTreeMap::new(),
+            directory: path,
+        })
+    }
+
     /// Loads the matches from disk
     pub fn init<P: AsRef<Path>>(path: P) -> Result<MatchList, LoadMatchesError> {
         let mut match_list = MatchList {
@@ -43,7 +51,7 @@ impl MatchList {
                 None => return Err(InvalidFileError::MissingFileStem(path).into()),
             };
 
-            let matchday: SeasonMatchday = stem.replace("_", "/").parse()?;
+            let matchday: Matchday = stem.parse()?;
 
             info!(
                 "Loading matchday {} from file {}",
@@ -58,31 +66,31 @@ impl MatchList {
     }
 
     /// Returns an iterator over all matchdays
-    pub fn matchdays(&self) -> impl Iterator<Item = (&SeasonMatchday, &MatchdayAssessment)> {
+    pub fn matchdays(&self) -> impl Iterator<Item = (&Matchday, &MatchdayAssessment)> {
         self.matchdays.iter()
     }
 
     /// Returns true if a specific matchday is contained
-    pub fn contains(&self, matchday: &SeasonMatchday) -> bool {
-        self.matchdays.contains_key(matchday)
+    pub fn contains(&self, matchday: Matchday) -> bool {
+        self.matchdays.contains_key(&matchday)
     }
 
     /// Returns access to a specific matchday
-    pub fn get(&self, matchday: &SeasonMatchday) -> Option<&MatchdayAssessment> {
-        self.matchdays.get(matchday)
+    pub fn get(&self, matchday: Matchday) -> Option<&MatchdayAssessment> {
+        self.matchdays.get(&matchday)
     }
 
     /// Inserts a new matchday
     pub fn insert(
         &mut self,
-        matchday: SeasonMatchday,
+        matchday: Matchday,
         assessment: MatchdayAssessment,
     ) -> Result<(), InsertMatchError> {
-        if self.contains(&matchday) {
+        if self.contains(matchday) {
             return Err(InsertMatchError::ExistsAlready(matchday));
         }
 
-        let path = self.matchday_path(&matchday);
+        let path = self.matchday_path(matchday);
 
         if path.exists() {
             return Err(InsertMatchError::InconsistentState);
@@ -110,10 +118,7 @@ impl MatchList {
     }
 
     /// Removes a matchday
-    pub fn remove(
-        &mut self,
-        matchday: &SeasonMatchday,
-    ) -> Result<MatchdayAssessment, RemoveMatchError> {
+    pub fn remove(&mut self, matchday: Matchday) -> Result<MatchdayAssessment, RemoveMatchError> {
         if !self.contains(matchday) {
             return Err(RemoveMatchError::NotFound(matchday.clone()));
         }
@@ -128,14 +133,10 @@ impl MatchList {
         remove_file(path)?;
 
         info!("Removing matchday {}", matchday);
-        Ok(self.matchdays.remove(matchday).unwrap())
+        Ok(self.matchdays.remove(&matchday).unwrap())
     }
 
-    fn load_matchday(
-        &mut self,
-        matchday: SeasonMatchday,
-        path: &Path,
-    ) -> Result<(), LoadMatchesError> {
+    fn load_matchday(&mut self, matchday: Matchday, path: &Path) -> Result<(), LoadMatchesError> {
         let mut assessment = MatchdayAssessment::new();
 
         info!(
@@ -183,9 +184,9 @@ impl MatchList {
         Ok(())
     }
 
-    fn matchday_path(&self, matchday: &SeasonMatchday) -> PathBuf {
+    fn matchday_path(&self, matchday: Matchday) -> PathBuf {
         let mut path = self.directory.clone();
-        path.push(format!("{}_{}.csv", matchday.season, matchday.matchday));
+        path.push(format!("{}.csv", matchday));
         path
     }
 }
@@ -208,11 +209,11 @@ pub enum LoadMatchesError {
     #[error("Invalid file in matches directory")]
     InvalidFile(#[from] InvalidFileError),
     #[error("Invalid file name / matchday")]
-    InvalidMatchday(#[from] ParseSeasonMatchdayError),
+    InvalidMatchday(#[from] ParseMatchdayError),
     #[error("Error while parsing a clubs file")]
     ParseError(#[from] csv::Error),
     #[error("Invalid points entry ({0}/{1} - {2} points)")]
-    InvalidPoints(SeasonMatchday, String, u8),
+    InvalidPoints(Matchday, String, u8),
 }
 
 /// Error signaling an invalid file in the clubs directory
@@ -228,7 +229,7 @@ pub enum InvalidFileError {
 #[derive(Error, Debug)]
 pub enum InsertMatchError {
     #[error("Matchday {0} already exists")]
-    ExistsAlready(SeasonMatchday),
+    ExistsAlready(Matchday),
     #[error("Database in inconsitent state")]
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]
@@ -241,7 +242,7 @@ pub enum InsertMatchError {
 #[derive(Error, Debug)]
 pub enum RemoveMatchError {
     #[error("Matchday {0} did not exist")]
-    NotFound(SeasonMatchday),
+    NotFound(Matchday),
     #[error("Database in inconsistent state")]
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]

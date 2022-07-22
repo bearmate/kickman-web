@@ -73,17 +73,15 @@ impl Server {
             .collect();
 
         let matchdays = data
-            .matchdays()
-            .filter_map(|(matchday, assessment)| {
-                (matchday.season == season).then(|| IndexMatchdayIdentifier {
-                    matchday: matchday.clone(),
-                    hash: assessment.hash(),
-                })
+            .matchdays(season)
+            .map(|(&matchday, assessment)| IndexMatchdayIdentifier {
+                matchday: SeasonMatchday { season, matchday },
+                hash: assessment.hash(),
             })
             .collect();
 
         let clubs = data
-            .clubs()
+            .clubs(season)
             .map(|(club, squad)| IndexClubIdentifier {
                 club: club.to_string(),
                 hash: squad.hash(),
@@ -246,25 +244,30 @@ impl Server {
     pub fn api_remove_matchday(&self, matchday: &SeasonMatchday) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if !data.contains_matchday(matchday) {
+        if !data.contains_matchday(matchday.season, matchday.matchday) {
             return Err(ApiError::NotFound);
         }
 
         let _ = data
-            .remove_matchday(matchday)
+            .remove_matchday(matchday.season, matchday.matchday)
             .map_err(|_| ApiError::DatabaseError)?;
         Ok(())
     }
 
-    pub fn api_remove_club(&self, club: &str) -> Result<(), ApiError> {
+    pub fn api_remove_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        club: &str,
+    ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if !data.contains_club(club) {
+        if !data.contains_club(season, round, club) {
             return Err(ApiError::NotFound);
         }
 
         let _ = data
-            .remove_club(club)
+            .remove_club(season, round, club)
             .map_err(|_| ApiError::DatabaseError)?;
         Ok(())
     }

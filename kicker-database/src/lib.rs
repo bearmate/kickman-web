@@ -32,13 +32,16 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 #[cfg(feature = "clubs")]
-use clubs::{LoadClubsError, InsertClubError, RemoveClubError};
-use manager::{LoadLeagueError, SetAuthentificationError, InsertLeagueError, InsertManagerError, RemoveLeagueError, RemoveManagerError};
-use matches::{LoadMatchesError, InsertMatchError, RemoveMatchError};
+use clubs::{InsertClubError, LoadClubsError, RemoveClubError};
+use manager::{
+    InsertLeagueError, InsertManagerError, LoadLeagueError, RemoveLeagueError, RemoveManagerError,
+    SetAuthentificationError,
+};
+use matches::{InsertMatchError, LoadMatchesError, RemoveMatchError};
 
 use kicker_game::assessment::MatchdayAssessment;
 use kicker_game::manager::{LeagueAuthentification, ManagerLeague, ManagerTeam};
-use kicker_game::{Player, Season, SeasonMatchday, SeasonRound, Squad, ParseSeasonError, Matchday};
+use kicker_game::{Matchday, ParseSeasonError, Player, Season, SeasonMatchday, SeasonRound, Squad};
 use log::{info, warn};
 use thiserror::Error;
 
@@ -49,7 +52,7 @@ pub mod manager;
 #[cfg(feature = "matches")]
 pub mod matches;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Data {
     #[cfg(feature = "clubs")]
     clubs: clubs::Bundesliga,
@@ -57,6 +60,26 @@ struct Data {
     manager: manager::ManagerList,
     #[cfg(feature = "matches")]
     matches: matches::MatchList,
+}
+
+impl Data {
+    fn new(path: &Path) -> Result<Data, std::io::Error> {
+        #[cfg(feature = "clubs")]
+        create_dir(path.join("clubs"))?;
+        #[cfg(feature = "manager")]
+        create_dir(path.join("manager"))?;
+        #[cfg(feature = "matches")]
+        create_dir(path.join("matches"))?;
+
+        Ok(Data {
+            #[cfg(feature = "clubs")]
+            clubs: clubs::Bundesliga::new(path.join("clubs"))?,
+            #[cfg(feature = "manager")]
+            manager: manager::ManagerList::new(path.join("manager"))?,
+            #[cfg(feature = "matches")]
+            matches: matches::MatchList::new(path.join("matches"))?,
+        })
+    }
 }
 
 /// Database for the kicker manager game
@@ -69,12 +92,6 @@ pub struct Database {
 }
 
 impl Database {
-    fn path(base: &Path, dir: &str) -> PathBuf {
-        let mut path = base.to_path_buf();
-        path.push(dir);
-        path
-    }
-
     pub fn init(path: &Path) -> Result<Database, LoadError> {
         let directory = path.to_path_buf();
 
@@ -93,7 +110,10 @@ impl Database {
             let path = entry.path();
 
             if !entry.file_type()?.is_dir() {
-                warn!("Found unexpected file in database: {}", path.to_string_lossy());
+                warn!(
+                    "Found unexpected file in database: {}",
+                    path.to_string_lossy()
+                );
                 continue;
             }
 
@@ -104,10 +124,10 @@ impl Database {
             if prev.is_some() {
                 return Err(LoadError::SeasonDuplicate(season));
             }
-
         }
 
-        Ok(Database { data })
+        let path = path.to_path_buf();
+        Ok(Database { data, path })
     }
 
     fn load_data(path: PathBuf) -> Result<Data, LoadError> {
@@ -130,8 +150,9 @@ impl Database {
 
     fn get_season_or_insert(&mut self, season: Season) -> Result<&mut Data, std::io::Error> {
         if !self.data.contains_key(&season) {
-            create_dir(self.path.join(&season.to_string()))?;
-            assert!(self.data.insert(season, Data::default()).is_none());
+            let path = self.path.join(&season.to_string());
+            create_dir(&path)?;
+            assert!(self.data.insert(season, Data::new(&path)?).is_none());
         }
 
         Ok(self.get_season_mut(season).unwrap())
@@ -141,36 +162,67 @@ impl Database {
 #[cfg(feature = "clubs")]
 impl Database {
     fn load_clubs<P: AsRef<Path>>(path: P) -> Result<clubs::Bundesliga, LoadClubsError> {
-        clubs::Bundesliga::init(path)
+        clubs::Bundesliga::load(path)
     }
 
     /// Returns an iterator over all clubs
-    pub fn clubs(&self, season: Season, round: SeasonRound) -> impl Iterator<Item = (&str, &Squad)> {
-        self.get_season(season).map(|data| data.clubs.clubs(round)).into_iter().flatten()
+    pub fn clubs(
+        &self,
+        season: Season,
+        round: SeasonRound,
+    ) -> impl Iterator<Item = (&str, &Squad)> {
+        self.get_season(season)
+            .map(|data| data.clubs.clubs(round))
+            .into_iter()
+            .flatten()
     }
 
     /// Returns true if a specific club is contained
     pub fn contains_club(&self, season: Season, round: SeasonRound, name: &str) -> bool {
-        self.get_season(season).map(|data| data.clubs.contains(season, round, name)).unwrap_or(false)
+        self.get_season(season)
+            .map(|data| data.clubs.contains(round, name))
+            .unwrap_or(false)
     }
 
     /// Returns access to a specific club
     pub fn get_club(&self, season: Season, round: SeasonRound, name: &str) -> Option<&Squad> {
-        self.get_season(season).map(|data| data.clubs.get(season, round, name)).flatten()
+        self.get_season(season)
+            .map(|data| data.clubs.get(round, name))
+            .flatten()
     }
 
     /// Returns a players club
-    pub fn get_player_club(&self, season: Season, round: SeasonRound, player: &Player) -> Option<&str> {
-        self.get_season(season).map(|data| data.clubs.get_player_club(season, round, player)).flatten()
+    pub fn get_player_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        player: &Player,
+    ) -> Option<&str> {
+        self.get_season(season)
+            .map(|data| data.clubs.get_player_club(round, player))
+            .flatten()
     }
 
     /// Inserts a new club into the database
-    pub fn insert_club(&mut self, season: Season, round: SeasonRound, name: String, squad: Squad) -> Result<(), InsertClubError> {
-        self.get_season_or_insert(season)?.clubs.insert(round, name, squad)
+    pub fn insert_club(
+        &mut self,
+        season: Season,
+        round: SeasonRound,
+        name: String,
+        squad: Squad,
+    ) -> Result<(), InsertClubError> {
+        self.get_season_or_insert(season)?
+            .clubs
+            .insert(round, name, squad)
     }
 
     /// Removes a club from the database
-    pub fn remove_club(&mut self, season: Season, round: SeasonRound, name: &str) -> Result<Squad, RemoveClubError> {
+    pub fn remove_club(
+        &mut self,
+        season: Season,
+        round: SeasonRound,
+        name: &str,
+    ) -> Result<Squad, RemoveClubError> {
         if let Some(data) = self.get_season_mut(season) {
             data.clubs.remove(round, name)
         } else {
@@ -182,12 +234,15 @@ impl Database {
 #[cfg(feature = "manager")]
 impl Database {
     fn load_manager<P: AsRef<Path>>(path: P) -> Result<manager::ManagerList, LoadLeagueError> {
-        manager::ManagerList::init(path)
+        manager::ManagerList::load(path)
     }
 
     /// Returns an iterator over all leagues
     pub fn leagues(&self, season: Season) -> impl Iterator<Item = (&String, &ManagerLeague)> {
-        self.get_season(season).map(|data| data.manager.leagues()).into_iter().flatten()
+        self.get_season(season)
+            .map(|data| data.manager.leagues())
+            .into_iter()
+            .flatten()
     }
 
     /// Returns an iterator over all manager
@@ -197,12 +252,17 @@ impl Database {
         league: &str,
         round: SeasonRound,
     ) -> impl Iterator<Item = (&String, &ManagerTeam)> {
-        self.get_season(season).map(|data| data.manager.manager(league, round)).into_iter().flatten()
+        self.get_season(season)
+            .map(|data| data.manager.manager(league, round))
+            .into_iter()
+            .flatten()
     }
 
     /// Returns true if a specific leage is contained
     pub fn contains_league(&self, season: Season, league: &str) -> bool {
-        self.get_season(season).map(|data| data.manager.contains_league(league)).unwrap_or(false)
+        self.get_season(season)
+            .map(|data| data.manager.contains_league(league))
+            .unwrap_or(false)
     }
 
     /// Returns league authentification
@@ -211,7 +271,9 @@ impl Database {
         season: Season,
         league: &str,
     ) -> Option<&LeagueAuthentification> {
-        self.get_season(season).map(|data| data.manager.get_league_authentification(league)).flatten()
+        self.get_season(season)
+            .map(|data| data.manager.get_league_authentification(league))
+            .flatten()
     }
 
     /// Sets the authentification for a league
@@ -221,8 +283,10 @@ impl Database {
         league: String,
         auth: LeagueAuthentification,
     ) -> Result<(), SetAuthentificationError> {
-        self.get_season_mut(season).ok_or_else(|| SetAuthentificationError::LeagueNotFound(season, league))?.manager
-            .set_league_authentification(season, league, auth)
+        self.get_season_mut(season)
+            .ok_or_else(|| SetAuthentificationError::LeagueNotFound(league.clone()))?
+            .manager
+            .set_league_authentification(league, auth)
     }
 
     /// Returns true if a specific manager is contained
@@ -233,7 +297,9 @@ impl Database {
         round: SeasonRound,
         manager: &str,
     ) -> bool {
-        self.get_season(season).map(|data| data.manager.contains_manager(league, round, manager)).flatten()
+        self.get_season(season)
+            .map(|data| data.manager.contains_manager(league, round, manager))
+            .unwrap_or(false)
     }
 
     /// Returns access to a specific manager
@@ -244,12 +310,20 @@ impl Database {
         round: SeasonRound,
         manager: &str,
     ) -> Option<&ManagerTeam> {
-        self.get_season(season).map(|data| data.manager.get(league, round, manager)).flatten()
+        self.get_season(season)
+            .map(|data| data.manager.get(league, round, manager))
+            .flatten()
     }
 
     /// Inserts a new league
-    pub fn insert_league(&mut self, season: Season, league: String) -> Result<(), InsertLeagueError> {
-        self.get_season_or_insert(season)?.manager.insert_league(league)
+    pub fn insert_league(
+        &mut self,
+        season: Season,
+        league: String,
+    ) -> Result<(), InsertLeagueError> {
+        self.get_season_or_insert(season)?
+            .manager
+            .insert_league(league)
     }
 
     /// Inserts a new manager
@@ -263,14 +337,20 @@ impl Database {
         manager: String,
         team: ManagerTeam,
     ) -> Result<(), InsertManagerError> {
-        self.get_season_mut(season).ok_or_else(|| InsertManagerError::LeagueNotFound(season, league.to_string()))?.manager.insert_manager(league_name, round, name, team)
+        self.get_season_mut(season)
+            .ok_or_else(|| InsertManagerError::LeagueNotFound(league.to_string()))?
+            .manager
+            .insert_manager(league, round, manager, team)
     }
 
     /// Removes a league
     ///
     /// The league has to be empty.
     pub fn remove_league(&mut self, season: Season, league: &str) -> Result<(), RemoveLeagueError> {
-        self.get_season_mut(season).ok_or_else(|| RemoveLeagueError::NotFound(season, league.to_string()))?.manager.remove_league(season, league)
+        self.get_season_mut(season)
+            .ok_or_else(|| RemoveLeagueError::NotFound(league.to_string()))?
+            .manager
+            .remove_league(league)
     }
 
     /// Removes a manager
@@ -281,7 +361,10 @@ impl Database {
         round: SeasonRound,
         manager: &str,
     ) -> Result<ManagerTeam, RemoveManagerError> {
-        self.get_season_mut(season).ok_or_else(|| RemoveManagerError::LeagueNotFound(season, league.to_string()))?.manager.remove_manager(league_name, round, name)
+        self.get_season_mut(season)
+            .ok_or_else(|| RemoveManagerError::LeagueNotFound(league.to_string()))?
+            .manager
+            .remove_manager(league, round, manager)
     }
 }
 
@@ -292,18 +375,28 @@ impl Database {
     }
 
     /// Returns an iterator over all matchdays
-    pub fn matchdays(&self, season: Season) -> impl Iterator<Item = (&Matchday, &MatchdayAssessment)> {
-        self.get_season(season).map(|data| data.matches.matchdays()).into_iter().flatten()
+    pub fn matchdays(
+        &self,
+        season: Season,
+    ) -> impl Iterator<Item = (&Matchday, &MatchdayAssessment)> {
+        self.get_season(season)
+            .map(|data| data.matches.matchdays())
+            .into_iter()
+            .flatten()
     }
 
     /// Return true if a specific club is contained
     pub fn contains_matchday(&self, season: Season, matchday: Matchday) -> bool {
-        self.get_season(season).map(|data| data.matches.contains(matchday)).unwrap_or(false)
+        self.get_season(season)
+            .map(|data| data.matches.contains(matchday))
+            .unwrap_or(false)
     }
 
     /// Returns access to a specific matchday assessment
-    pub fn get_matchday(&self, seaosn: Season, matchday: Matchday) -> Option<&MatchdayAssessment> {
-        self.get_season(season).map(|data| data.matches.get(matchday)).flatten()
+    pub fn get_matchday(&self, season: Season, matchday: Matchday) -> Option<&MatchdayAssessment> {
+        self.get_season(season)
+            .map(|data| data.matches.get(matchday))
+            .flatten()
     }
 
     /// Inserts a new matchday into the database
@@ -313,16 +406,21 @@ impl Database {
         matchday: Matchday,
         assessment: MatchdayAssessment,
     ) -> Result<(), InsertMatchError> {
-        self.get_season_or_insert(season)?.matches.insert(matchday, assessment)
+        self.get_season_or_insert(season)?
+            .matches
+            .insert(matchday, assessment)
     }
 
     /// Removes a matchday from the database
     pub fn remove_matchday(
         &mut self,
-        season: Season
+        season: Season,
         matchday: Matchday,
     ) -> Result<MatchdayAssessment, RemoveMatchError> {
-        self.get_season_mut(season).ok_or_else(|| RemoveMatchError::NotFound(season, matchday))?.matches.remove(matchday)
+        self.get_season_mut(season)
+            .ok_or_else(|| RemoveMatchError::NotFound(matchday))?
+            .matches
+            .remove(matchday)
     }
 }
 
@@ -343,5 +441,5 @@ pub enum LoadError {
     #[error("Found duplicate season: {0}")]
     SeasonDuplicate(Season),
     #[error("Filesystem error")]
-    FileSystemError(#[from] std::io::Error)
+    FileSystemError(#[from] std::io::Error),
 }

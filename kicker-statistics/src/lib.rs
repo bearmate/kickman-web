@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::iter::once;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use kicker_database::{Database, DatabaseError};
+use kicker_database::{Database, LoadError};
 use kicker_game::assessment::{MatchdayAssessment, PlayerAssessment};
 use kicker_game::manager::{ManagerTeam, ManagerTeamPosition};
 use kicker_game::{Grade, Player, Position, Season, SeasonMatchday, SeasonRound};
@@ -22,6 +22,12 @@ pub enum Error {
     ManagerNotFound(String, String, Season, SeasonRound),
     #[error("Database error")]
     DatabaseError(#[from] DatabaseError),
+}
+
+#[derive(Error, Debug)]
+pub enum DatabaseError {
+    #[error("Failed to load the database")]
+    LoadError(#[from] LoadError),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -130,7 +136,12 @@ impl PlayerStats {
 }
 
 trait ClubInfoProvider {
-    fn get_player_club(&self, player: &Player) -> Option<String>;
+    fn get_player_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        player: &Player,
+    ) -> Option<String>;
 }
 
 #[derive(Debug)]
@@ -142,12 +153,14 @@ pub struct TeamStatsEntry {
 
 impl TeamStatsEntry {
     fn load(
+        season: Season,
+        round: SeasonRound,
         player: &Player,
         position: Position,
         club_provider: &impl ClubInfoProvider,
         matchday: Option<&MatchdayAssessment>,
     ) -> TeamStatsEntry {
-        let club = club_provider.get_player_club(player);
+        let club = club_provider.get_player_club(season, round, player);
         let stats = matchday
             .map(|matchday| PlayerStats::load(position, matchday.get(player)))
             .unwrap_or_default();
@@ -191,14 +204,16 @@ impl TeamStats {
     }
 
     fn load(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         club_provider: &impl ClubInfoProvider,
         matchday: Option<&MatchdayAssessment>,
     ) -> TeamStats {
-        let goalkeeper = Self::load_goalkeepers(team, club_provider, matchday);
-        let defender = Self::load_defender(team, club_provider, matchday);
-        let midfielder = Self::load_midfielder(team, club_provider, matchday);
-        let forward = Self::load_forward(team, club_provider, matchday);
+        let goalkeeper = Self::load_goalkeepers(season, round, team, club_provider, matchday);
+        let defender = Self::load_defender(season, round, team, club_provider, matchday);
+        let midfielder = Self::load_midfielder(season, round, team, club_provider, matchday);
+        let forward = Self::load_forward(season, round, team, club_provider, matchday);
 
         let mut points = 0;
         for player in &goalkeeper.0 {
@@ -233,18 +248,28 @@ impl TeamStats {
     }
 
     fn load_goalkeepers(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         cp: &impl ClubInfoProvider,
         md: Option<&MatchdayAssessment>,
     ) -> ([TeamStatsEntry; 1], TeamStatsEntry) {
         let mut goalkeeper = [TeamStatsEntry::load(
+            season,
+            round,
             &team.goalkeeper,
             Position::Goalkeeper,
             cp,
             md,
         )];
-        let mut sub_goalkeeper =
-            TeamStatsEntry::load(&team.substitutes.goalkeeper, Position::Goalkeeper, cp, md);
+        let mut sub_goalkeeper = TeamStatsEntry::load(
+            season,
+            round,
+            &team.substitutes.goalkeeper,
+            Position::Goalkeeper,
+            cp,
+            md,
+        );
 
         goalkeeper
             .iter_mut()
@@ -257,17 +282,46 @@ impl TeamStats {
     }
 
     fn load_defender(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         cp: &impl ClubInfoProvider,
         matchday: Option<&MatchdayAssessment>,
     ) -> ([TeamStatsEntry; 3], TeamStatsEntry) {
         let mut defender = [
-            TeamStatsEntry::load(&team.defender[0], Position::Defender, cp, matchday),
-            TeamStatsEntry::load(&team.defender[1], Position::Defender, cp, matchday),
-            TeamStatsEntry::load(&team.defender[2], Position::Defender, cp, matchday),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.defender[0],
+                Position::Defender,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.defender[1],
+                Position::Defender,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.defender[2],
+                Position::Defender,
+                cp,
+                matchday,
+            ),
         ];
-        let mut sub_defender =
-            TeamStatsEntry::load(&team.substitutes.defender, Position::Defender, cp, matchday);
+        let mut sub_defender = TeamStatsEntry::load(
+            season,
+            round,
+            &team.substitutes.defender,
+            Position::Defender,
+            cp,
+            matchday,
+        );
 
         defender
             .iter_mut()
@@ -280,18 +334,57 @@ impl TeamStats {
     }
 
     fn load_midfielder(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         cp: &impl ClubInfoProvider,
         matchday: Option<&MatchdayAssessment>,
     ) -> ([TeamStatsEntry; 5], TeamStatsEntry) {
         let mut midfielder = [
-            TeamStatsEntry::load(&team.midfielder[0], Position::Midfielder, cp, matchday),
-            TeamStatsEntry::load(&team.midfielder[1], Position::Midfielder, cp, matchday),
-            TeamStatsEntry::load(&team.midfielder[2], Position::Midfielder, cp, matchday),
-            TeamStatsEntry::load(&team.midfielder[3], Position::Midfielder, cp, matchday),
-            TeamStatsEntry::load(&team.midfielder[4], Position::Midfielder, cp, matchday),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.midfielder[0],
+                Position::Midfielder,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.midfielder[1],
+                Position::Midfielder,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.midfielder[2],
+                Position::Midfielder,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.midfielder[3],
+                Position::Midfielder,
+                cp,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.midfielder[4],
+                Position::Midfielder,
+                cp,
+                matchday,
+            ),
         ];
         let mut sub_midfielder = TeamStatsEntry::load(
+            season,
+            round,
             &team.substitutes.midfielder,
             Position::Midfielder,
             cp,
@@ -309,15 +402,33 @@ impl TeamStats {
     }
 
     fn load_forward(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         club_provider: &impl ClubInfoProvider,
         matchday: Option<&MatchdayAssessment>,
     ) -> ([TeamStatsEntry; 2], TeamStatsEntry) {
         let mut forward = [
-            TeamStatsEntry::load(&team.forward[0], Position::Forward, club_provider, matchday),
-            TeamStatsEntry::load(&team.forward[1], Position::Forward, club_provider, matchday),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.forward[0],
+                Position::Forward,
+                club_provider,
+                matchday,
+            ),
+            TeamStatsEntry::load(
+                season,
+                round,
+                &team.forward[1],
+                Position::Forward,
+                club_provider,
+                matchday,
+            ),
         ];
         let mut sub_forward = TeamStatsEntry::load(
+            season,
+            round,
             &team.substitutes.forward,
             Position::Forward,
             club_provider,
@@ -367,17 +478,40 @@ pub struct ManagerStats {
 
 impl ManagerStats {
     fn load(
+        season: Season,
         first_team: &ManagerTeam,
         second_team: Option<&ManagerTeam>,
         club_provider: &impl ClubInfoProvider,
         first_round: impl Iterator<Item = TeamStats>,
         second_round: Option<impl Iterator<Item = TeamStats>>,
     ) -> ManagerStats {
-        let first_round = Self::load_team(first_team, club_provider, first_round);
+        let first_round = Self::load_team(
+            season,
+            SeasonRound::First,
+            first_team,
+            club_provider,
+            first_round,
+        );
         let second_round = second_team.map(|second_team| {
             second_round
-                .map(|second_round| Self::load_team(second_team, club_provider, second_round))
-                .unwrap_or_else(|| TeamStats::load(second_team, club_provider, None))
+                .map(|second_round| {
+                    Self::load_team(
+                        season,
+                        SeasonRound::Second,
+                        second_team,
+                        club_provider,
+                        second_round,
+                    )
+                })
+                .unwrap_or_else(|| {
+                    TeamStats::load(
+                        season,
+                        SeasonRound::Second,
+                        second_team,
+                        club_provider,
+                        None,
+                    )
+                })
         });
         let points =
             first_round.points + second_round.as_ref().map(|stats| stats.points).unwrap_or(0);
@@ -390,11 +524,13 @@ impl ManagerStats {
     }
 
     fn load_team(
+        season: Season,
+        round: SeasonRound,
         team: &ManagerTeam,
         club_provider: &impl ClubInfoProvider,
         stats: impl Iterator<Item = TeamStats>,
     ) -> TeamStats {
-        let mut stats_acc = TeamStats::load(team, club_provider, None);
+        let mut stats_acc = TeamStats::load(season, round, team, club_provider, None);
         let mut grade_acc = [0; 15];
 
         let mut points = 0;
@@ -449,8 +585,15 @@ struct LockedStatsProvider<'a> {
 }
 
 impl<'a> ClubInfoProvider for LockedStatsProvider<'a> {
-    fn get_player_club(&self, player: &Player) -> Option<String> {
-        self.database.get_player_club(player).map(|s| s.to_string())
+    fn get_player_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        player: &Player,
+    ) -> Option<String> {
+        self.database
+            .get_player_club(season, round, player)
+            .map(|s| s.to_string())
     }
 }
 
@@ -477,10 +620,12 @@ impl<'a> LockedStatsProvider<'a> {
 
         let assessments = self
             .database
-            .get_matchday(matchday)
+            .get_matchday(matchday.season, matchday.matchday)
             .ok_or_else(|| Error::MatchdayNotFound(matchday.clone()))?;
 
-        let stats = TeamStats::load(team, self, Some(assessments));
+        let season = matchday.season;
+        let round = matchday.matchday.season_round();
+        let stats = TeamStats::load(season, round, team, self, Some(assessments));
         Ok(stats)
     }
 
@@ -511,27 +656,46 @@ impl<'a> LockedStatsProvider<'a> {
 
         let first_round = self
             .database
-            .matchdays()
+            .matchdays(season)
             .filter_map(|(matchday, assessment)| {
-                if matchday.matchday.season_round() == SeasonRound::First {
-                    Some(TeamStats::load(first_team, self, Some(assessment)))
+                if matchday.season_round() == SeasonRound::First {
+                    Some(TeamStats::load(
+                        season,
+                        SeasonRound::First,
+                        first_team,
+                        self,
+                        Some(assessment),
+                    ))
                 } else {
                     None
                 }
             });
         let second_round = second_team.map(|second_team| {
             self.database
-                .matchdays()
+                .matchdays(season)
                 .filter_map(move |(matchday, assessment)| {
-                    if matchday.matchday.season_round() == SeasonRound::Second {
-                        Some(TeamStats::load(second_team, self, Some(assessment)))
+                    if matchday.season_round() == SeasonRound::Second {
+                        Some(TeamStats::load(
+                            season,
+                            SeasonRound::Second,
+                            second_team,
+                            self,
+                            Some(assessment),
+                        ))
                     } else {
                         None
                     }
                 })
         });
 
-        let stats = ManagerStats::load(first_team, second_team, self, first_round, second_round);
+        let stats = ManagerStats::load(
+            season,
+            first_team,
+            second_team,
+            self,
+            first_round,
+            second_round,
+        );
         Ok(stats)
     }
 
@@ -550,7 +714,7 @@ impl<'a> LockedStatsProvider<'a> {
         let managers: Vec<_> = self.database.manager(season, league, round).collect();
         let assessment = self
             .database
-            .get_matchday(matchday)
+            .get_matchday(matchday.season, matchday.matchday)
             .ok_or_else(|| Error::MatchdayNotFound(matchday.clone()))?;
 
         let manager: BTreeMap<String, isize> = managers
@@ -558,7 +722,7 @@ impl<'a> LockedStatsProvider<'a> {
             .map(|(manager, team)| {
                 (
                     manager.to_string(),
-                    TeamStats::load(team, self, Some(assessment)).points,
+                    TeamStats::load(season, round, team, self, Some(assessment)).points,
                 )
             })
             .collect();

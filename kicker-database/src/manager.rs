@@ -12,15 +12,23 @@ use kicker_game::{Season, SeasonRound};
 use log::info;
 use thiserror::Error;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct ManagerList {
-    leagues: BTreeMap<Season, BTreeMap<String, ManagerLeague>>,
+    leagues: BTreeMap<String, ManagerLeague>,
     directory: PathBuf,
 }
 
 impl ManagerList {
+    /// Create a new empty ManagerList
+    pub fn new(path: PathBuf) -> Result<ManagerList, std::io::Error> {
+        Ok(ManagerList {
+            leagues: BTreeMap::new(),
+            directory: path,
+        })
+    }
+
     /// Loads manager from disk
-    pub fn init<P: AsRef<Path>>(path: P) -> Result<ManagerList, LoadLeagueError> {
+    pub fn load<P: AsRef<Path>>(path: P) -> Result<ManagerList, LoadLeagueError> {
         let path = path.as_ref().to_path_buf();
         if !path.exists() {
             info!("Creating manager directory {}", path.to_string_lossy());
@@ -37,33 +45,31 @@ impl ManagerList {
         Ok(manager_list)
     }
 
-    fn load_leagues(
-        path: &Path,
-    ) -> Result<BTreeMap<Season, BTreeMap<String, ManagerLeague>>, LoadLeagueError> {
-        let mut leagues = BTreeMap::new();
+    // fn load_leagues(path: &Path) -> Result<BTreeMap<String, ManagerLeague>, LoadLeagueError> {
+    //     let mut leagues = BTreeMap::new();
 
-        for entry in read_dir(path)? {
-            let entry = entry?;
-            let path = entry.path();
+    //     for entry in read_dir(path)? {
+    //         let entry = entry?;
+    //         let path = entry.path();
 
-            let stem = match path.file_stem() {
-                Some(stem) => stem.to_string_lossy().into_owned(),
-                None => return Err(LoadLeagueError::MissingFileStem(path)),
-            };
+    //         let stem = match path.file_stem() {
+    //             Some(stem) => stem.to_string_lossy().into_owned(),
+    //             None => return Err(LoadLeagueError::MissingFileStem(path)),
+    //         };
 
-            let season: Season = stem
-                .parse()
-                .map_err(|err| LoadLeagueError::InvalidSeason(path.clone(), err))?;
+    //         let season: Season = stem
+    //             .parse()
+    //             .map_err(|err| LoadLeagueError::InvalidSeason(path.clone(), err))?;
 
-            let season_leagues = Self::load_season(&path)?;
+    //         let season_leagues = Self::load_season(&path)?;
 
-            assert!(leagues.insert(season, season_leagues).is_none());
-        }
+    //         assert!(leagues.insert(season, season_leagues).is_none());
+    //     }
 
-        Ok(leagues)
-    }
+    //     Ok(leagues)
+    // }
 
-    fn load_season(path: &Path) -> Result<BTreeMap<String, ManagerLeague>, LoadLeagueError> {
+    fn load_leagues(path: &Path) -> Result<BTreeMap<String, ManagerLeague>, LoadLeagueError> {
         let mut leagues = BTreeMap::new();
 
         for entry in read_dir(path)? {
@@ -162,28 +168,23 @@ impl ManagerList {
     }
 
     /// Returns an iterator over all leagues
-    pub fn leagues(&self, season: Season) -> impl Iterator<Item = (&String, &ManagerLeague)> {
-        OptionIter {
-            iter: self.leagues.get(&season).map(|leagues| leagues.iter()),
-        }
+    pub fn leagues(&self) -> impl Iterator<Item = (&String, &ManagerLeague)> {
+        self.leagues.iter()
     }
 
     /// Returns a specific manager league
-    pub fn league(&self, season: Season, league: &str) -> Option<&ManagerLeague> {
-        self.leagues(season)
-            .find(|(name, _)| name.as_str() == league)
-            .map(|(_, league)| league)
+    pub fn league(&self, league: &str) -> Option<&ManagerLeague> {
+        self.leagues.get(league)
     }
 
     /// Returns an iterator over managers in a league
     pub fn manager(
         &self,
-        season: Season,
         league: &str,
         round: SeasonRound,
     ) -> impl Iterator<Item = (&String, &ManagerTeam)> {
         let manager = self
-            .league(season, league)
+            .league(league)
             .map(|league| league.managers.get(&round))
             .flatten();
 
@@ -193,14 +194,8 @@ impl ManagerList {
     }
 
     /// Returns a specific manager
-    pub fn get(
-        &self,
-        season: Season,
-        league: &str,
-        round: SeasonRound,
-        manager: &str,
-    ) -> Option<&ManagerTeam> {
-        self.league(season, league)
+    pub fn get(&self, league: &str, round: SeasonRound, manager: &str) -> Option<&ManagerTeam> {
+        self.league(league)
             .map(|league| league.managers.get(&round))
             .flatten()
             .map(|managers| managers.get(manager))
@@ -208,17 +203,13 @@ impl ManagerList {
     }
 
     /// Returns true if the league is contained
-    pub fn contains_league(&self, season: Season, league: &str) -> bool {
-        self.league(season, league).is_some()
+    pub fn contains_league(&self, league: &str) -> bool {
+        self.league(league).is_some()
     }
 
     /// Returns league authentification
-    pub fn get_league_authentification(
-        &self,
-        season: Season,
-        league: &str,
-    ) -> Option<&LeagueAuthentification> {
-        self.league(season, league)
+    pub fn get_league_authentification(&self, league: &str) -> Option<&LeagueAuthentification> {
+        self.league(league)
             .map(|league| league.authentification.as_ref())
             .flatten()
     }
@@ -226,63 +217,45 @@ impl ManagerList {
     /// Sets the authentification for a league
     pub fn set_league_authentification(
         &mut self,
-        season: Season,
         league_name: String,
         auth: LeagueAuthentification,
     ) -> Result<(), SetAuthentificationError> {
-        let path = self.auth_path(season, &league_name);
+        let path = self.auth_path(&league_name);
 
-        if let Some(leagues) = self.leagues.get_mut(&season) {
-            if let Some(league) = leagues.get_mut(&league_name) {
-                if league.authentification.is_some() {
-                    info!("Removing previous authentification settings");
+        if let Some(league) = self.leagues.get_mut(&league_name) {
+            if league.authentification.is_some() {
+                info!("Removing previous authentification settings");
 
-                    remove_file(&path)?;
-                }
-
-                if auth.username.is_empty() && auth.password.is_empty() {
-                    league.authentification = None;
-                } else {
-                    info!("Creating authentification file {}", path.to_string_lossy());
-                    let file = File::create(path)?;
-                    serde_json::to_writer_pretty(file, &auth)?;
-
-                    info!("Inserting authentification for {}/{}", league_name, season);
-                    league.authentification = Some(auth);
-                }
-
-                return Ok(());
+                remove_file(&path)?;
             }
+
+            if auth.username.is_empty() && auth.password.is_empty() {
+                league.authentification = None;
+            } else {
+                info!("Creating authentification file {}", path.to_string_lossy());
+                let file = File::create(path)?;
+                serde_json::to_writer_pretty(file, &auth)?;
+
+                info!("Inserting authentification for {}", league_name);
+                league.authentification = Some(auth);
+            }
+
+            return Ok(());
         }
 
-        Err(SetAuthentificationError::LeagueNotFound(
-            season,
-            league_name,
-        ))
+        Err(SetAuthentificationError::LeagueNotFound(league_name))
     }
 
     /// Returns true if a manager is contained
-    pub fn contains_manager(
-        &self,
-        season: Season,
-        league: &str,
-        round: SeasonRound,
-        manager: &str,
-    ) -> bool {
-        self.get(season, league, round, manager).is_some()
+    pub fn contains_manager(&self, league: &str, round: SeasonRound, manager: &str) -> bool {
+        self.get(league, round, manager).is_some()
     }
 
     /// Inserts a new league
-    pub fn insert_league(
-        &mut self,
-        season: Season,
-        league: String,
-    ) -> Result<(), InsertLeagueError> {
-        let path = self.league_path(season, &league);
+    pub fn insert_league(&mut self, league: String) -> Result<(), InsertLeagueError> {
+        let path = self.league_path(&league);
 
-        let leagues = self.leagues.entry(season).or_default();
-
-        if leagues.contains_key(&league) {
+        if self.leagues.contains_key(&league) {
             return Err(InsertLeagueError::ExistsAlready(league));
         }
 
@@ -294,153 +267,130 @@ impl ManagerList {
         create_dir_all(path)?;
 
         info!("Inserting new league: {}", league);
-        leagues.insert(league, Default::default());
+        self.leagues.insert(league, Default::default());
         Ok(())
     }
 
     /// Removes a league
-    pub fn remove_league(&mut self, season: Season, league: &str) -> Result<(), RemoveLeagueError> {
-        let path = self.league_path(season, league);
-
-        if let Some(leagues) = self.leagues.get_mut(&season) {
-            let manager_league = leagues.get_mut(league);
-            match manager_league {
-                Some(l) => {
-                    if l.managers
-                        .get(&SeasonRound::First)
+    pub fn remove_league(&mut self, league: &str) -> Result<(), RemoveLeagueError> {
+        let path = self.league_path(league);
+        let manager_league = self.leagues.get_mut(league);
+        match manager_league {
+            Some(l) => {
+                if l.managers
+                    .get(&SeasonRound::First)
+                    .map(|manager| manager.len())
+                    .unwrap_or(0)
+                    != 0
+                    || l.managers
+                        .get(&SeasonRound::Second)
                         .map(|manager| manager.len())
                         .unwrap_or(0)
                         != 0
-                        || l.managers
-                            .get(&SeasonRound::Second)
-                            .map(|manager| manager.len())
-                            .unwrap_or(0)
-                            != 0
-                    {
-                        return Err(RemoveLeagueError::NotEmpty(season, league.to_string()));
-                    }
+                {
+                    return Err(RemoveLeagueError::NotEmpty(league.to_string()));
                 }
-                None => {
-                    return Err(RemoveLeagueError::NotFound(season, league.to_string()));
-                }
-            };
+            }
+            None => {
+                return Err(RemoveLeagueError::NotFound(league.to_string()));
+            }
+        };
 
-            info!("Removing league directory {}", path.to_string_lossy());
-            remove_dir_all(path)?;
+        info!("Removing league directory {}", path.to_string_lossy());
+        remove_dir_all(path)?;
 
-            info!("Removing league {}", league);
-            assert!(leagues.remove(league).is_some());
+        info!("Removing league {}", league);
+        assert!(self.leagues.remove(league).is_some());
 
-            Ok(())
-        } else {
-            Err(RemoveLeagueError::NotFound(season, league.to_string()))
-        }
+        Ok(())
     }
 
     /// Inserts a new manager
     pub fn insert_manager(
         &mut self,
-        season: Season,
         league_name: &str,
         round: SeasonRound,
         name: String,
         team: ManagerTeam,
     ) -> Result<(), InsertManagerError> {
-        let round_path = self.round_path(season, league_name, round);
-        let path = self.manager_path(season, league_name, round, &name);
+        let round_path = self.round_path(league_name, round);
+        let path = self.manager_path(league_name, round, &name);
 
-        if let Some(leagues) = self.leagues.get_mut(&season) {
-            if let Some(league) = leagues.get_mut(league_name) {
-                let teams = league.managers.entry(round).or_default();
+        if let Some(league) = self.leagues.get_mut(league_name) {
+            let teams = league.managers.entry(round).or_default();
 
-                if teams.contains_key(&name) {
-                    return Err(InsertManagerError::ExistsAlready(
-                        league_name.to_string(),
-                        season,
-                        round,
-                        name.to_string(),
-                    ));
-                }
-
-                if !round_path.exists() {
-                    create_dir(round_path)?;
-                }
-
-                info!("Creating manager file {}", path.to_string_lossy());
-                let file = File::create(path)?;
-                serde_json::to_writer_pretty(file, &team)?;
-
-                info!("Inserting manager {}", name);
-                assert!(teams.insert(name, team).is_none());
-                return Ok(());
+            if teams.contains_key(&name) {
+                return Err(InsertManagerError::ExistsAlready(
+                    league_name.to_string(),
+                    round,
+                    name.to_string(),
+                ));
             }
+
+            if !round_path.exists() {
+                create_dir(round_path)?;
+            }
+
+            info!("Creating manager file {}", path.to_string_lossy());
+            let file = File::create(path)?;
+            serde_json::to_writer_pretty(file, &team)?;
+
+            info!("Inserting manager {}", name);
+            assert!(teams.insert(name, team).is_none());
+            return Ok(());
         }
 
-        Err(InsertManagerError::LeagueNotFound(
-            season,
-            league_name.to_string(),
-        ))
+        Err(InsertManagerError::LeagueNotFound(league_name.to_string()))
     }
 
     /// Removes a manager
     pub fn remove_manager(
         &mut self,
-        season: Season,
         league_name: &str,
         round: SeasonRound,
         name: &str,
     ) -> Result<ManagerTeam, RemoveManagerError> {
-        let path = self.manager_path(season, league_name, round, name);
+        let path = self.manager_path(league_name, round, name);
 
-        if let Some(leagues) = self.leagues.get_mut(&season) {
-            if let Some(league) = leagues.get_mut(league_name) {
-                if let Some(managers) = league.managers.get_mut(&round) {
-                    if managers.contains_key(name) {
-                        info!("Removing manager file {}", path.to_string_lossy());
-                        remove_file(path)?;
+        if let Some(league) = self.leagues.get_mut(league_name) {
+            if let Some(managers) = league.managers.get_mut(&round) {
+                if managers.contains_key(name) {
+                    info!("Removing manager file {}", path.to_string_lossy());
+                    remove_file(path)?;
 
-                        info!("Removing manager: {}", name);
-                        return Ok(managers.remove(name).unwrap());
-                    }
+                    info!("Removing manager: {}", name);
+                    return Ok(managers.remove(name).unwrap());
                 }
             }
         }
 
         Err(RemoveManagerError::NotFound(
             league_name.to_string(),
-            season,
             round,
             name.to_string(),
         ))
     }
 
-    fn league_path(&self, season: Season, league: &str) -> PathBuf {
+    fn league_path(&self, league: &str) -> PathBuf {
         let mut path = self.directory.clone();
-        path.push(season.to_string());
         path.push(league);
         path
     }
 
-    fn round_path(&self, season: Season, league: &str, round: SeasonRound) -> PathBuf {
-        let mut path = self.league_path(season, league);
+    fn round_path(&self, league: &str, round: SeasonRound) -> PathBuf {
+        let mut path = self.league_path(league);
         path.push(round.to_string());
         path
     }
 
-    fn manager_path(
-        &self,
-        season: Season,
-        league: &str,
-        round: SeasonRound,
-        manager: &str,
-    ) -> PathBuf {
-        let mut path = self.round_path(season, league, round);
+    fn manager_path(&self, league: &str, round: SeasonRound, manager: &str) -> PathBuf {
+        let mut path = self.round_path(league, round);
         path.push(format!("{}.json", manager));
         path
     }
 
-    fn auth_path(&self, season: Season, league: &str) -> PathBuf {
-        let mut path = self.league_path(season, league);
+    fn auth_path(&self, league: &str) -> PathBuf {
+        let mut path = self.league_path(league);
         path.push("auth.json");
         path
     }
@@ -520,8 +470,8 @@ pub enum InsertLeagueError {
 /// Error while setting a league authentification
 #[derive(Error, Debug)]
 pub enum SetAuthentificationError {
-    #[error("League {0}/{1} did not exist")]
-    LeagueNotFound(Season, String),
+    #[error("League {0} did not exist")]
+    LeagueNotFound(String),
     #[error("Authentification for league {0} already exists")]
     ExistsAlready(String),
     #[error("Error while performing an IO operation")]
@@ -533,10 +483,10 @@ pub enum SetAuthentificationError {
 /// Error while removing a league
 #[derive(Error, Debug)]
 pub enum RemoveLeagueError {
-    #[error("League {0}/{1} is not empty")]
-    NotEmpty(Season, String),
-    #[error("League {0}/{1} did not exist")]
-    NotFound(Season, String),
+    #[error("League {0} is not empty")]
+    NotEmpty(String),
+    #[error("League {0} did not exist")]
+    NotFound(String),
     #[error("Database in inconsistent state")]
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]
@@ -546,10 +496,10 @@ pub enum RemoveLeagueError {
 /// Error while inserting a new manager
 #[derive(Error, Debug)]
 pub enum InsertManagerError {
-    #[error("League {0}/{1} does not exist")]
-    LeagueNotFound(Season, String),
-    #[error("Manager {0}/{3} for season {1} ({2}) already exists")]
-    ExistsAlready(String, Season, SeasonRound, String),
+    #[error("League {0} does not exist")]
+    LeagueNotFound(String),
+    #[error("Manager {0}/{2} for season round \"{1}\" already exists")]
+    ExistsAlready(String, SeasonRound, String),
     #[error("Database in inconsitent state")]
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]
@@ -563,8 +513,8 @@ pub enum InsertManagerError {
 pub enum RemoveManagerError {
     #[error("League {0} does not exist")]
     LeagueNotFound(String),
-    #[error("Manager {0}/{3} did not exist for season {1} ({2})")]
-    NotFound(String, Season, SeasonRound, String),
+    #[error("Manager {0}/{2} did not exist for season round \"{1}\"")]
+    NotFound(String, SeasonRound, String),
     #[error("Database in inconsistent state")]
     InconsistentState, // TODO: add more invariants
     #[error("Error while performing an IO operation")]

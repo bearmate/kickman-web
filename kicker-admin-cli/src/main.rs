@@ -254,7 +254,7 @@ async fn cmd_add_matchday(opt: MatchdayOpt, config: &Config, database: Database)
 
     println!("Loading assessment for matchday {} from database", matchday);
     let assessment = database
-        .get_matchday(&matchday)
+        .get_matchday(matchday.season, matchday.matchday)
         .expect("Failed to find assessment for matchday in database");
 
     println!("Adding matchday assessment to server database");
