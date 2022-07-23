@@ -277,15 +277,21 @@ mod api {
             .map(|response| response.into())
     }
 
-    #[get("/api/club/<club>")]
+    #[get("/api/club/<season>/<round>/<club>")]
     pub fn get_club(
         server: &State<Server>,
+        season: &str,
+        round: &str,
         club: &str,
         _access: AdminAccess,
     ) -> Option<Json<GetClubResponse>> {
+        let season: Season = season.parse().ok()?;
+        let round: SeasonRound = round.parse().ok()?;
         let club = club.replace("_", " ").replace("-", ".");
 
-        server.api_get_club(club).map(|response| response.into())
+        server
+            .api_get_club(season, round, club)
+            .map(|response| response.into())
     }
 
     #[post("/api/league", data = "<league>")]

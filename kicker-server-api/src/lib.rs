@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub type Authentification = LeagueAuthentification;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
 pub struct GetIndexResponse {
     pub leagues: Vec<String>,
     pub manager: Vec<IndexManagerIdentifier>,
@@ -30,6 +30,8 @@ pub struct IndexMatchdayIdentifier {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct IndexClubIdentifier {
+    pub season: Season,
+    pub round: SeasonRound,
     pub club: String,
     pub hash: String,
 }
@@ -105,11 +107,15 @@ pub struct RemoveMatchdayRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AddClubRequest {
+    pub season: Season,
+    pub round: SeasonRound,
     pub club: String,
     pub squad: Squad,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RemoveClubRequest {
+    pub season: Season,
+    pub round: SeasonRound,
     pub club: String,
 }

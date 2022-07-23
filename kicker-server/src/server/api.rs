@@ -81,11 +81,22 @@ impl Server {
             .collect();
 
         let clubs = data
-            .clubs(season)
+            .clubs(season, SeasonRound::First)
             .map(|(club, squad)| IndexClubIdentifier {
+                season,
+                round: SeasonRound::First,
                 club: club.to_string(),
                 hash: squad.hash(),
             })
+            .chain(
+                data.clubs(season, SeasonRound::Second)
+                    .map(|(club, squad)| IndexClubIdentifier {
+                        season,
+                        round: SeasonRound::Second,
+                        club: club.to_string(),
+                        hash: squad.hash(),
+                    }),
+            )
             .collect();
 
         GetIndexResponse {
@@ -115,20 +126,26 @@ impl Server {
     }
 
     pub fn api_matchday(&self, season: Season, matchday: Matchday) -> Option<GetMatchdayResponse> {
-        let matchday = SeasonMatchday { season, matchday };
         self.data()
-            .get_matchday(&matchday)
+            .get_matchday(season, matchday)
             .map(|assessment| GetMatchdayResponse {
-                matchday,
+                matchday: SeasonMatchday { season, matchday },
                 assessment: assessment.clone(),
             })
     }
 
-    pub fn api_club(&self, club: String) -> Option<GetClubResponse> {
-        self.data().get_club(&club).map(|squad| GetClubResponse {
-            club,
-            squad: squad.clone(),
-        })
+    pub fn api_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        club: String,
+    ) -> Option<GetClubResponse> {
+        self.data()
+            .get_club(season, round, &club)
+            .map(|squad| GetClubResponse {
+                club,
+                squad: squad.clone(),
+            })
     }
 }
 
@@ -190,22 +207,28 @@ impl Server {
     ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if data.contains_matchday(&matchday) {
+        if data.contains_matchday(matchday.season, matchday.matchday) {
             return Err(ApiError::AlreadyExists);
         }
 
-        data.insert_matchday(matchday.clone(), assessment.clone())
+        data.insert_matchday(matchday.season, matchday.matchday, assessment.clone())
             .map_err(|_| ApiError::DatabaseError)
     }
 
-    pub fn api_add_club(&self, club: &str, squad: &Squad) -> Result<(), ApiError> {
+    pub fn api_add_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        club: &str,
+        squad: &Squad,
+    ) -> Result<(), ApiError> {
         let mut data = self.data();
 
-        if data.contains_club(club) {
+        if data.contains_club(season, round, club) {
             return Err(ApiError::AlreadyExists);
         }
 
-        data.insert_club(club.to_string(), squad.clone())
+        data.insert_club(season, round, club.to_string(), squad.clone())
             .map_err(|_| ApiError::DatabaseError)
     }
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 use std::str::SplitTerminator;
+use std::time::Duration;
 
 use kicker_game::assessment::MatchdayAssessment;
 use kicker_game::manager::ManagerTeam;
@@ -18,7 +19,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Error, Debug)]
 pub enum Error {
-    #[error("Network request failed")]
+    #[error("Network request failed: {0}")]
     NetworkRequest(#[from] reqwest::Error),
     #[error("Response with unsuccessfull status")]
     ResponseStatus(reqwest::StatusCode),
@@ -36,10 +37,7 @@ pub async fn get_index(
         return Err(Error::ResponseStatus(status));
     }
 
-    let index: GetIndexResponse = response
-        .json()
-        .await
-        .expect("Failed to deserialize index answer");
+    let index: GetIndexResponse = response.json().await?;
 
     Ok(index)
 }
@@ -62,10 +60,7 @@ pub async fn get_matchday(
         return Err(Error::ResponseStatus(status));
     }
 
-    let assessment: GetMatchdayResponse = response
-        .json()
-        .await
-        .expect("Failed to deserialize get matchday answer");
+    let assessment: GetMatchdayResponse = response.json().await?;
 
     Ok(assessment)
 }
@@ -129,10 +124,7 @@ pub async fn get_manager(
         return Err(Error::ResponseStatus(status));
     }
 
-    let assessment: GetManagerResponse = response
-        .json()
-        .await
-        .expect("Failed to deserialize get manager answer");
+    let assessment: GetManagerResponse = response.json().await?;
 
     Ok(assessment)
 }
@@ -193,20 +185,25 @@ pub async fn get_club(
     server: &str,
     username: &str,
     password: &str,
+    season: Season,
+    round: SeasonRound,
     club: &str,
 ) -> Result<GetClubResponse> {
     let club = club.replace(" ", "_").replace(".", "-");
 
-    let response = get(server, &format!("club/{}", club), username, password).await?;
+    let response = get(
+        server,
+        &format!("club/{}/{}/{}", season, round, club),
+        username,
+        password,
+    )
+    .await?;
     let status = response.status();
     if !status.is_success() {
         return Err(Error::ResponseStatus(status));
     }
 
-    let squad: GetClubResponse = response
-        .json()
-        .await
-        .expect("Failed to deserialize get club answer");
+    let squad: GetClubResponse = response.json().await?;
 
     Ok(squad)
 }
@@ -215,10 +212,17 @@ pub async fn add_club(
     server: &str,
     username: &str,
     password: &str,
+    season: Season,
+    round: SeasonRound,
     club: String,
     squad: Squad,
 ) -> Result<()> {
-    let request = AddClubRequest { club, squad };
+    let request = AddClubRequest {
+        season,
+        round,
+        club,
+        squad,
+    };
 
     let response = post(server, "club", username, password, &request).await?;
     let status = response.status();
@@ -229,8 +233,19 @@ pub async fn add_club(
     Ok(())
 }
 
-pub async fn remove_club(server: &str, username: &str, password: &str, club: String) -> Result<()> {
-    let request = RemoveClubRequest { club };
+pub async fn remove_club(
+    server: &str,
+    username: &str,
+    password: &str,
+    season: Season,
+    round: SeasonRound,
+    club: String,
+) -> Result<()> {
+    let request = RemoveClubRequest {
+        season,
+        round,
+        club,
+    };
 
     let response = delete(server, "club", username, password, &request).await?;
     let status = response.status();
@@ -320,6 +335,7 @@ fn request(
     reqwest::Client::new()
         .request(method, format!("{}/api/{}", server, what))
         .basic_auth(username, Some(password))
+        .timeout(Duration::from_secs(3))
 }
 
 async fn get(server: &str, what: &str, username: &str, password: &str) -> Result<Response> {

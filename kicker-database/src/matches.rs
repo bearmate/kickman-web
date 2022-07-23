@@ -52,13 +52,6 @@ impl MatchList {
             };
 
             let matchday: Matchday = stem.parse()?;
-
-            info!(
-                "Loading matchday {} from file {}",
-                matchday,
-                path.to_string_lossy()
-            );
-
             match_list.load_matchday(matchday, &path)?;
         }
 

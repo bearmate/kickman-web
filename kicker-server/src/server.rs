@@ -102,8 +102,8 @@ impl Server {
             .database
             .lock()
             .expect("Failed to lock database to query matchdays")
-            .matchdays()
-            .filter_map(|md| (md.0.season == season).then(|| md.0.matchday))
+            .matchdays(season)
+            .map(|(&md, _)| md)
             .collect();
 
         matchdays.sort();
@@ -175,8 +175,13 @@ impl Server {
         self.api_matchday(season, matchday)
     }
 
-    pub fn api_get_club(&self, club: String) -> Option<GetClubResponse> {
-        self.api_club(club)
+    pub fn api_get_club(
+        &self,
+        season: Season,
+        round: SeasonRound,
+        club: String,
+    ) -> Option<GetClubResponse> {
+        self.api_club(season, round, club)
     }
 }
 
@@ -232,9 +237,14 @@ impl Server {
     }
 
     pub fn api_post_club(&self, club: &AddClubRequest) -> Result<(), ApiError> {
-        let AddClubRequest { club, squad } = club;
+        let AddClubRequest {
+            season,
+            round,
+            club,
+            squad,
+        } = club;
 
-        self.api_add_club(club, squad)
+        self.api_add_club(*season, *round, club, squad)
     }
 }
 
@@ -260,6 +270,11 @@ impl Server {
     }
 
     pub fn api_delete_club(&self, club: &RemoveClubRequest) -> Result<(), ApiError> {
-        self.api_remove_club(&club.club)
+        let RemoveClubRequest {
+            season,
+            round,
+            club,
+        } = club;
+        self.api_remove_club(*season, *round, club)
     }
 }
