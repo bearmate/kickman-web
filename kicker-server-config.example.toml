@@ -1,0 +1,12 @@
+# Example for a Kicker Server configuration
+#
+# Update missing fields and rename to kicker-server-config.toml
+
+# Server Administrator configuration
+[admin]
+username = "" # TODO: enter server admin username
+password = "" # TODO: enter server admin password
+
+# Server database configuration
+[data]
+path = "./data" # TODO: enter path to database

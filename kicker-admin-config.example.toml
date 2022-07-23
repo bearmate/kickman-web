@@ -1,0 +1,19 @@
+# Example for a Kicker Admin Tool configuration
+#
+# Update missing fields and rename to kicker-admin-config.toml
+
+# Season: defaults to the current season
+# season = { year = 2021 }
+
+# Local server configuration used by kicker-admin-gui 
+[local]
+address = "http://127.0.0.1" # TODO: enter local server address
+port = 8000 # TODO: enter local server port
+username = "" # TODO: enter local server admin username
+password = "" # TODO: enter remote server admin username
+
+# Remote server confituration used by kicker-admin-gui and -cli
+[remote]
+address = "" # TODO: enter remote server address
+username = "" # TODO: enter remote server admin username
+password = "" # TODO: enter remote server admin password

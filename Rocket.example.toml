@@ -1,0 +1,7 @@
+# Example for a Rocket configuraiton
+#
+# Update missing fields and rename to Rocket.toml
+
+[default]
+secret_key = "" # TODO: Enter secret key
+template_dir = "templates"
