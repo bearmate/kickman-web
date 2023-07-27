@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     pub local: ServerConfig,
     pub remote: ServerConfig,
+    pub scraper: ScraperConfig,
     #[serde(default = "Season::current")]
     pub season: Season,
 }
@@ -41,4 +42,9 @@ impl ServerConfig {
     pub fn password(&self) -> &str {
         &self.password
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScraperConfig {
+    pub user_agent: Option<String>,
 }

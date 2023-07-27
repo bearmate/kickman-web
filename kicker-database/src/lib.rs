@@ -33,10 +33,12 @@ use std::str::FromStr;
 
 #[cfg(feature = "clubs")]
 use clubs::{InsertClubError, LoadClubsError, RemoveClubError};
+#[cfg(feature = "manager")]
 use manager::{
     InsertLeagueError, InsertManagerError, LoadLeagueError, RemoveLeagueError, RemoveManagerError,
     SetAuthentificationError,
 };
+#[cfg(feature = "matches")]
 use matches::{InsertMatchError, LoadMatchesError, RemoveMatchError};
 
 use kicker_game::assessment::MatchdayAssessment;
