@@ -1,0 +1,3 @@
+[alias]
+deploy_win = "build --release -Z unstable-options --artifact-dir bin"
+deploy_raspi = "build --package kicker-server --target=aarch64-unknown-linux-gnu --release -Z unstable-options --artifact-dir bin"

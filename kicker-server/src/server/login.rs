@@ -41,12 +41,12 @@ impl<'a> FromRequest<'a> for Access {
     async fn from_request(
         request: &'a rocket::Request<'_>,
     ) -> rocket::request::Outcome<Self, Self::Error> {
-        request
+        let access = request
             .cookies()
             .get_private("access")
             .and_then(|ref cookie| Some(cookie.into()))
-            .or_else(|| Some(Access::empty()))
-            .or_forward(())
+            .unwrap_or(Access::empty());
+        rocket::request::Outcome::Success(access)
     }
 }
 
@@ -87,7 +87,7 @@ impl<'a> FromRequest<'a> for AdminAccess {
 
         server
             .admin_access_from_request(request)
-            .into_outcome(rocket::http::Status::Unauthorized)
+            .or_error(rocket::http::Status::Unauthorized)
     }
 }
 
@@ -188,5 +188,5 @@ fn update_cookie(cookies: &CookieJar, mut access: Access) {
         cookies.remove_private(cookie);
     }
 
-    cookies.add_private(access.into());
+    cookies.add_private(access);
 }
