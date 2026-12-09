@@ -4,12 +4,9 @@ members = [
     "kicker-admin",
     "kicker-admin-cfg",
     "kicker-admin-cli",
-    "kicker-admin-gui",
     "kicker-core",
     "kicker-database",
     "kicker-game",
-    "kicker-scraper",
-    "kicker-scraper-cli",
     "kicker-server",
     "kicker-server-api",
     "kicker-statistics"
